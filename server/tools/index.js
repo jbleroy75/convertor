@@ -7,7 +7,10 @@
 
 const fsp = require('fs/promises');
 const path = require('path');
+const { Worker } = require('worker_threads');
+const config = require('../config');
 const { run, slots } = require('../convert/run');
+const { cleanText, LAYOUTS, COLORS } = require('./watermark');
 const { IMG_IN, AUDIO_IN, VIDEO_IN, AUDIO_OUT, MAGICK_CODER, FFMPEG_DEMUXERS, FFMPEG_OUT, extOf } = require('../convert');
 
 class ToolError extends Error {}
@@ -122,6 +125,27 @@ async function compressOne(file, ext, opts, dir) {
     return { path: out, ext: 'pdf' };
   }
   throw new ToolError(`Format .${ext} non compressible (essayez « Créer un ZIP »)`);
+}
+
+// --- Filigrane ----------------------------------------------------------------
+
+/** Lance le filigrane dans un thread à part (pdf-lib est synchrone : le serveur reste réactif). */
+function watermarkInWorker(data) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, 'watermark-worker.js'), { workerData: data, resourceLimits: { maxOldGenerationSizeMb: 2048 } });
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      worker.terminate().catch(() => {});
+      fn(value);
+    };
+    const timer = setTimeout(() => finish(reject, new Error('filigrane : délai dépassé')), config.convert.timeoutMs);
+    worker.on('message', (m) => (m.ok ? finish(resolve, m.result) : finish(reject, m.user ? new ToolError(m.error) : new Error(m.error))));
+    worker.on('error', (e) => finish(reject, e));
+    worker.on('exit', (code) => finish(reject, new Error(`filigrane : thread arrêté (code ${code})`)));
+  });
 }
 
 // --- Définition des outils ---------------------------------------------------
@@ -259,6 +283,33 @@ const TOOLS = {
       args.push(...(isAudio ? FFMPEG_OUT[outExt] : FFMPEG_OUT.mp4), out);
       await run('ffmpeg', args, { cwd: dir });
       return [{ path: out, name: `${base}-extrait.${outExt}` }];
+    },
+  },
+
+  'pdf-watermark': {
+    accepts: ['pdf', 'zip'],
+    mode: 'each',
+    options: (o) => {
+      let text;
+      try {
+        text = cleanText(o.text);
+      } catch (e) {
+        throw new ToolError(e.message);
+      }
+      return {
+        text,
+        layout: oneOf(o.layout, LAYOUTS, 'diagonal'),
+        opacity: int(o.opacity, 5, 100, 25),
+        color: oneOf(o.color, Object.keys(COLORS), 'gray'),
+      };
+    },
+    async run({ file, ext, base, dir, opts }) {
+      const output = path.join(dir, `out.${ext}`);
+      const { done, failed } = await watermarkInWorker({ input: file, output, kind: ext, opts });
+      const notice = failed.length
+        ? `${failed.length} fichier(s) du ZIP n’ont pas pu recevoir de filigrane (protégés par mot de passe ou abîmés) : ils ne sont pas dans le résultat, voir FILIGRANE-ERREURS.txt.`
+        : undefined;
+      return [{ path: output, name: `${base}-filigrane.${ext}`, pdfCount: done, notice }];
     },
   },
 

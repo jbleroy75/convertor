@@ -25,6 +25,7 @@ Destiné à `https://convertor.jbleroy.fr`.
 
 ### Outils
 - **PDF** : fusionner (ordre réglable), extraire des pages (`1-3, 5, 8-`), découper en une page par fichier
+- **Filigrane PDF** : un texte (diagonale, mosaïque ou pied de page ; opacité et couleur réglables) sur chaque page d'un ou plusieurs PDF, **ou de tous les PDF d'un ZIP** (sous-dossiers et ZIP imbriqués compris, autres fichiers recopiés tels quels ; un PDF protégé ou abîmé n'est jamais rendu sans filigrane, il est listé dans `FILIGRANE-ERREURS.txt`)
 - **Images** : réunir en un seul PDF, redimensionner (%, largeur ou hauteur), faire pivoter
 - **Vidéo / audio** : couper un extrait (début / fin)
 - **ZIP** : regrouper n'importe quels fichiers
