@@ -15,6 +15,7 @@ const ZIP_NAMES = {
   'image-resize': 'redimensionne',
   'image-rotate': 'pivote',
   'media-trim': 'extraits',
+  'pdf-watermark': 'filigrane',
 };
 
 router.get('/', (req, res) => {
@@ -72,6 +73,12 @@ router.post(
       if (id === 'compress') {
         const stats = outputs.map((o) => ({ name: o.name, before: o.before, after: o.after, kept: !!o.kept }));
         res.set('X-Convertor-Stats', encodeURIComponent(JSON.stringify(stats)));
+      }
+
+      // Filigrane : nombre de PDF traités et éventuel avertissement, lus par l'interface.
+      if (id === 'pdf-watermark') {
+        const notices = outputs.map((o) => o.notice && `${o.name} : ${o.notice}`).filter(Boolean);
+        res.set('X-Convertor-Info', encodeURIComponent(JSON.stringify({ pdfs: outputs.reduce((s, o) => s + (o.pdfCount || 0), 0), notices })));
       }
 
       const zipName = files.length === 1 && outputs.length > 1 ? `${files[0].base}-${ZIP_NAMES[id] || id}.zip` : `convertor-${ZIP_NAMES[id] || id}.zip`;

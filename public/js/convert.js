@@ -26,6 +26,26 @@
       fields: [{ name: 'pages', label: 'Pages à garder', placeholder: 'ex. 1-3, 5, 8-', required: true, help: '« 8- » = de la page 8 à la fin. L’ordre indiqué est respecté.' }],
     },
     { id: 'pdf-split', icon: 'pdf', title: 'Découper un PDF', desc: 'Un fichier PDF par page', verb: 'Découper' },
+    {
+      id: 'pdf-watermark',
+      icon: 'pdf',
+      title: 'Filigrane PDF',
+      desc: 'Un texte sur chaque page — PDF seuls ou tous les PDF d’un ZIP',
+      verb: 'Ajouter le filigrane',
+      fields: [
+        {
+          name: 'text',
+          label: 'Texte du filigrane',
+          placeholder: 'ex. CONFIDENTIEL — copie pour M. Martin',
+          required: true,
+          maxlength: 80,
+          help: 'Déposez des PDF ou un ZIP : tous les PDF du ZIP (sous-dossiers compris) reçoivent le filigrane, les autres fichiers sont recopiés tels quels.',
+        },
+        { name: 'layout', label: 'Disposition', type: 'select', options: [['diagonal', 'En grand, en diagonale'], ['tile', 'Répété sur toute la page'], ['footer', 'Discret, en bas de page']] },
+        { name: 'opacity', label: 'Opacité', type: 'select', options: [['25', 'Légère (25 %)'], ['15', 'Très légère (15 %)'], ['40', 'Marquée (40 %)'], ['60', 'Forte (60 %)']] },
+        { name: 'color', label: 'Couleur', type: 'select', options: [['gray', 'Gris'], ['red', 'Rouge'], ['blue', 'Bleu'], ['black', 'Noir']] },
+      ],
+    },
     { id: 'images-to-pdf', icon: 'jpg', title: 'Images → PDF', desc: 'Réunir des photos dans un seul PDF', verb: 'Créer le PDF', reorder: true },
     { id: 'image-resize', icon: 'png', title: 'Redimensionner', desc: 'Changer la taille des images', verb: 'Redimensionner', fields: [{ name: 'resize', type: 'resize' }] },
     {
@@ -330,7 +350,7 @@
       input = el('select', { onchange: (e) => (values[f.name] = e.target.value) }, ...f.options.map(([v, l]) => el('option', { value: v }, l)));
       input.value = values[f.name];
     } else {
-      input = el('input', { type: 'text', placeholder: f.placeholder || '', value: values[f.name] || '', autocomplete: 'off', oninput: (e) => (values[f.name] = e.target.value) });
+      input = el('input', { type: 'text', placeholder: f.placeholder || '', value: values[f.name] || '', autocomplete: 'off', ...(f.maxlength ? { maxlength: String(f.maxlength) } : {}), oninput: (e) => (values[f.name] = e.target.value) });
     }
     return el('label', {}, f.label, input, f.help ? el('span', { class: 'muted small help' }, f.help) : null);
   }
@@ -415,8 +435,11 @@
         const name = filenameFrom(xhr.getResponseHeader('Content-Disposition'), 'convertor');
         saveBlob(xhr.response, name);
         const stats = readStats(xhr.getResponseHeader('X-Convertor-Stats'));
-        setProgress(progress, 1, stats ? `✅ Terminé : ${name} — ${savingText(stats)}` : `✅ Terminé : ${name} (${formatBytes(xhr.response.size)})`);
+        const info = readStats(xhr.getResponseHeader('X-Convertor-Info'));
+        const detail = stats ? savingText(stats) : info?.pdfs ? `filigrane ajouté à ${info.pdfs} PDF (${formatBytes(xhr.response.size)})` : null;
+        setProgress(progress, 1, detail ? `✅ Terminé : ${name} — ${detail}` : `✅ Terminé : ${name} (${formatBytes(xhr.response.size)})`);
         if (stats) showSavings(stats);
+        if (info?.notices?.length) showError(error, `⚠️ ${info.notices.join('\n')}`);
         return;
       }
       progress.hidden = true;
