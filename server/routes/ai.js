@@ -23,10 +23,13 @@ const config = require('../config');
 const { rateLimit, sha256, safeEqual, b64 } = require('../security');
 const { isExhausted } = require('../transfers/store');
 const { plaintextBytes } = require('./transfers');
+const { extractText, canExtract } = require('../ai/extract');
 
 const T = config.transfer;
 const MAX_CENTRAL_DIR = 32 * 1024 * 1024;
 const MAX_LISTED = 5000;
+const NOTIFY_THROTTLE_MS = 10 * 60_000;
+const CACHE_TTL_MS = 60 * 60_000;
 
 const MIME = {
   pdf: 'application/pdf',
@@ -147,11 +150,51 @@ async function readZipDirectory(store, t, fileKey) {
   return entries;
 }
 
+// --- Page HTML lue par l'IA -------------------------------------------------------------
+
+const PAGE_TOP = (title) => `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)} — Convertor</title>
+<link rel="stylesheet" href="/css/style.css"></head>
+<body class="receive ai-page"><main class="receive-main">`;
+const PAGE_END = '</main></body></html>';
+
+function promptBlock(prompt) {
+  if (!prompt) return '';
+  return `<section class="card ai-prompt"><h2>Consigne de l’expéditeur</h2><blockquote>${escapeHtml(prompt)}</blockquote></section>`;
+}
+
+const until = (t) => `${new Date(t.expiresAt).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+
 // --- Routeur -------------------------------------------------------------------------
 
-function aiRouter(store) {
+function aiRouter(store, push) {
   const router = express.Router();
   router.use(rateLimit({ windowMs: 15 * 60_000, max: 300, name: 'lien IA' }));
+
+  // Texte extrait, gardé une heure en mémoire (une IA relit souvent la page plusieurs fois,
+  // et l'OCR d'un scan prend du temps). Jamais écrit sur disque.
+  const cache = new Map();
+  const inflight = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of cache) if (now - v.at > CACHE_TTL_MS || !store.get(k.split(':')[0])?.aiAccess) cache.delete(k);
+  }, 60_000).unref();
+
+  function extracted(key, file) {
+    const hit = cache.get(key);
+    if (hit) return Promise.resolve(hit.value);
+    if (!inflight.has(key)) {
+      const p = extractText(file)
+        .then((value) => {
+          cache.set(key, { value, at: Date.now() });
+          return value;
+        })
+        .finally(() => inflight.delete(key));
+      inflight.set(key, p);
+    }
+    return inflight.get(key);
+  }
 
   const notFound = (res) =>
     res.status(404).type('text/plain; charset=utf-8').send('Fichier introuvable : le lien a expiré, a été supprimé, ou n’autorise pas la lecture par une IA.');
@@ -175,9 +218,13 @@ function aiRouter(store) {
     return { t, keys, meta, base: `${req.protocol}://${req.get('host')}/ia/${t.id}/${req.params.key}` };
   }
 
-  async function countDownload(t) {
+  /** Une ouverture du lien : comptée, et signalée à l'expéditeur (au plus une notification / 10 min). */
+  async function opened(req, t) {
+    // Préchauffage par la page d'envoi (extraction anticipée) : ni compté ni notifié.
+    if (req.method === 'HEAD' || req.get('x-warmup')) return;
     t.downloads++;
     await store.save(t);
+    push?.notify(t, { type: 'ai-open', id: t.id, count: t.downloads }, (x) => store.save(x), { throttleMs: NOTIFY_THROTTLE_MS });
   }
 
   function send(req, res, { name, type, length, source }) {
@@ -188,40 +235,64 @@ function aiRouter(store) {
   }
 
   const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
+  const fileHref = (base, name) => `${base}/fichier/${encodeURIComponent(name)}`;
 
-  // Fichier seul : le fichier lui-même. Archive : la liste de ses fichiers.
+  // Page de l'envoi : consigne, fichier(s) et texte extrait, lisible sans JavaScript.
   router.get('/:id/:key', wrap(async (req, res) => {
     const u = await unlock(req, res);
     if (!u) return;
     const { t, keys, meta, base } = u;
+    await opened(req, t);
+    if (req.method === 'HEAD') return res.type('text/html; charset=utf-8').end();
+
     if (!meta.zipped) {
-      if (req.method !== 'HEAD') await countDownload(t);
-      return send(req, res, { name: meta.name, type: meta.type, length: meta.size, source: [Readable.from(plainRange(store, t, keys.fileKey, 0, meta.size))] });
+      const raw = fileHref(base, meta.name);
+      const type = contentType(meta.name, meta.type);
+      const ex = canExtract(meta.name, meta.type)
+        ? await extracted(`${t.id}:file`, { name: meta.name, type: meta.type, size: meta.size, open: () => Readable.from(plainRange(store, t, keys.fileKey, 0, meta.size)) })
+        : null;
+      const how = ex?.method === 'ocr' ? ' (reconnaissance de texte / OCR)' : ex?.method === 'text' ? '' : ex ? ` (${ex.method})` : '';
+      return res.type('text/html; charset=utf-8').send(`${PAGE_TOP(meta.name)}
+<section class="hero"><p class="eyebrow">Fichier partagé pour analyse</p><h1>${escapeHtml(meta.name)}</h1>
+<p class="lead">${formatBytes(meta.size)} · ${escapeHtml(type.split(';')[0])} · disponible jusqu’au ${until(t)}</p></section>
+${promptBlock(meta.prompt)}
+<section class="card"><h2>Fichier original</h2><p><a href="${escapeHtml(raw)}">${escapeHtml(meta.name)}</a> (${formatBytes(meta.size)})</p>
+${/^image\//.test(type) ? `<p><img class="ai-img" src="${escapeHtml(raw)}" alt="${escapeHtml(meta.name)}"></p>` : ''}</section>
+<section class="card"><h2>Contenu du fichier${escapeHtml(how)}</h2>
+${ex ? `<pre class="ai-text">${escapeHtml(ex.text)}</pre>` : '<p>Aucun texte n’a pu être extrait de ce fichier : ouvrez le fichier original ci-dessus.</p>'}</section>
+${PAGE_END}`);
     }
+
     const entries = (await readZipDirectory(store, t, keys.fileKey)).map((e, n) => ({ ...e, n })).filter((e) => !e.name.endsWith('/'));
     const href = (e) => `${base}/f/${e.n}/${e.name.split('/').map(encodeURIComponent).join('/')}`;
     const rows = entries.slice(0, MAX_LISTED).map((e) => `<li><a href="${escapeHtml(href(e))}">${escapeHtml(e.name)}</a> <small>(${formatBytes(e.size)})</small></li>`);
-    res.type('text/html; charset=utf-8').send(`<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow"><title>${escapeHtml(meta.name)} — Convertor</title>
-<link rel="stylesheet" href="/css/style.css"></head>
-<body class="receive"><main class="receive-main">
-<h1>${escapeHtml(meta.name)}</h1>
-<p>Archive ZIP de ${entries.length} fichier(s), ${formatBytes(meta.size)}. Chaque lien ci-dessous ouvre directement le contenu d’un fichier
-(lisible par un navigateur comme par un assistant IA). Lien disponible jusqu’au ${escapeHtml(new Date(t.expiresAt).toISOString().slice(0, 16).replace('T', ' '))} UTC.</p>
-<ul>
+    res.type('text/html; charset=utf-8').send(`${PAGE_TOP(meta.name)}
+<section class="hero"><p class="eyebrow">Fichiers partagés pour analyse</p><h1>${escapeHtml(meta.name)}</h1>
+<p class="lead">Archive de ${entries.length} fichier(s), ${formatBytes(meta.size)} · disponible jusqu’au ${until(t)}</p></section>
+${promptBlock(meta.prompt)}
+<section class="card"><h2>Fichiers</h2>
+<p>Chaque lien ouvre directement le contenu d’un fichier.</p>
+<ul class="ai-files">
 ${rows.join('\n')}
 </ul>
 ${entries.length > MAX_LISTED ? `<p>… et ${entries.length - MAX_LISTED} autres fichiers (voir l’archive complète).</p>` : ''}
-<p><a href="${escapeHtml(`${base}/zip`)}">Télécharger l’archive ZIP complète</a></p>
-</main></body></html>`);
+<p><a href="${escapeHtml(`${base}/zip`)}">Télécharger l’archive ZIP complète</a></p></section>
+${PAGE_END}`);
+  }));
+
+  // Le fichier original (envoi d'un seul fichier).
+  router.get('/:id/:key/fichier{/*name}', wrap(async (req, res) => {
+    const u = await unlock(req, res);
+    if (!u) return;
+    const { t, keys, meta } = u;
+    if (meta.zipped) return notFound(res);
+    send(req, res, { name: meta.name, type: meta.type, length: meta.size, source: [Readable.from(plainRange(store, t, keys.fileKey, 0, meta.size))] });
   }));
 
   router.get('/:id/:key/zip', wrap(async (req, res) => {
     const u = await unlock(req, res);
     if (!u) return;
     const { t, keys, meta } = u;
-    if (req.method !== 'HEAD') await countDownload(t);
     send(req, res, { name: meta.name, type: meta.type, length: meta.size, source: [Readable.from(plainRange(store, t, keys.fileKey, 0, meta.size))] });
   }));
 
@@ -237,7 +308,6 @@ ${entries.length > MAX_LISTED ? `<p>… et ${entries.length - MAX_LISTED} autres
     if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) throw new Error('Archive ZIP abîmée');
     const start = e.offset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
     const raw = Readable.from(plainRange(store, t, keys.fileKey, start, start + e.compSize));
-    if (req.method !== 'HEAD') await countDownload(t);
     send(req, res, {
       name: e.name.split('/').pop(),
       length: e.size,

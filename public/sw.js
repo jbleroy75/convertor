@@ -103,3 +103,69 @@ function streamResponse(job) {
     },
   });
 }
+
+// --- Notifications ------------------------------------------------------------
+// Le serveur n'envoie que le type d'événement et l'identifiant : le nom du fichier (ou de la
+// demande) est retrouvé ici, dans la base locale du navigateur (js/notify.js).
+
+function labelFor(key) {
+  return new Promise((resolve) => {
+    const open = indexedDB.open('convertor', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('labels');
+    open.onerror = () => resolve(null);
+    open.onsuccess = () => {
+      try {
+        const get = open.result.transaction('labels').objectStore('labels').get(key);
+        get.onsuccess = () => resolve(get.result || null);
+        get.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    };
+  });
+}
+
+self.addEventListener('push', (e) => {
+  let d = {};
+  try {
+    d = e.data ? e.data.json() : {};
+  } catch {
+    /* charge utile illisible */
+  }
+  e.waitUntil(
+    (async () => {
+      const kind = d.type === 'deposit' ? 'request' : 'transfer';
+      const lab = await labelFor(`${kind}:${d.id}`);
+      const name = lab?.label ? `« ${lab.label} »` : null;
+      const times = d.count > 1 ? ` (${d.count} au total)` : '';
+      const texts = {
+        deposit: ['Nouveau fichier reçu', name ? `Un fichier vient d’être déposé pour ${name}${times}.` : `Un fichier vient d’être déposé${times}.`],
+        download: ['Fichier téléchargé', `${name || 'Votre envoi'} vient d’être téléchargé${times}.`],
+        'ai-open': ['Lien IA ouvert', `${name || 'Votre envoi'} vient d’être ouvert par une IA ou un navigateur${times}.`],
+      };
+      const [title, body] = texts[d.type] || ['Convertor', 'Nouvelle activité sur vos envois.'];
+      await self.registration.showNotification(title, {
+        body,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/badge-96.png',
+        tag: `${d.type}:${d.id}`,
+        renotify: true,
+        data: { url: lab?.url || '/#transfert' },
+      });
+    })()
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || '/', self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  e.waitUntil(
+    (async () => {
+      for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+        if (c.url === url.href && 'focus' in c) return c.focus();
+      }
+      return self.clients.openWindow(url.href);
+    })()
+  );
+});

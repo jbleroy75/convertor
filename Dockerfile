@@ -7,6 +7,7 @@ ARG TARGETARCH
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ffmpeg imagemagick libheif1 poppler-utils librsvg2-bin ghostscript \
+      tesseract-ocr tesseract-ocr-fra \
       libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw \
       fonts-dejavu fonts-liberation fonts-noto-core fonts-noto-color-emoji \
       ca-certificates curl tini \

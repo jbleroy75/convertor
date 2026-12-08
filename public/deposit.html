@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Déposer des fichiers — Convertor</title>
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/style.css?v=20261208">
+</head>
+<body class="receive">
+  <header class="site">
+    <div class="site-inner">
+      <a class="logo" href="/" aria-label="Convertor, accueil">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 19a12 12 0 0 1 20.5-8.5" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/><path d="M24 4.5l6.5 6.5-8 2.5z" fill="currentColor"/><path d="M32 21a12 12 0 0 1-20.5 8.5" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/><path d="M16 35.5L9.5 29l8-2.5z" fill="currentColor"/></svg>
+        <span>convertor</span>
+      </a>
+      <span class="badge-secure">🔒 Chiffré de bout en bout</span>
+    </div>
+  </header>
+
+  <main class="receive-main">
+    <section class="hero">
+      <p class="eyebrow">Dépôt sécurisé</p>
+      <h1 id="req-title">On vous demande <span>des fichiers</span></h1>
+      <p class="lead">Vos fichiers sont chiffrés dans votre navigateur avant l'envoi. Seule la personne qui vous a envoyé ce lien pourra les ouvrir.</p>
+    </section>
+
+    <div class="card" id="loading">
+      <div class="progress"><div class="bar indeterminate"><span></span></div><p class="status">Vérification du lien…</p></div>
+    </div>
+
+    <div class="card" id="deposit-card" hidden>
+      <p class="request-message" id="req-message" hidden></p>
+      <label class="drop spaced" id="dep-drop">
+        <input type="file" id="dep-input" multiple hidden>
+        <svg class="cloud" viewBox="0 0 48 40" aria-hidden="true"><rect x="13" y="17" width="22" height="18" rx="3"/><path d="M18 17v-5a6 6 0 0 1 12 0v5M24 24v4"/></svg>
+        <strong>Déposez vos fichiers ici</strong>
+        <span class="muted" id="dep-limit">Chiffrés avant l'envoi</span>
+        <span class="btn primary choose">Choisir des fichiers</span>
+      </label>
+      <ul class="file-rows" id="dep-files"></ul>
+      <div id="dep-options" hidden>
+        <label>Votre nom <span class="muted">(optionnel)</span>
+          <input type="text" id="dep-from" maxlength="120" autocomplete="name" placeholder="Pour que la personne sache de qui viennent les fichiers">
+        </label>
+        <label>Message <span class="muted">(optionnel)</span>
+          <textarea id="dep-note" rows="2" maxlength="2000"></textarea>
+        </label>
+        <div class="actions">
+          <button class="btn primary go" id="dep-go" type="button">Envoyer en toute sécurité</button>
+          <button class="link-btn" id="dep-clear" type="button">Tout retirer</button>
+        </div>
+      </div>
+      <div class="progress" id="dep-progress" hidden>
+        <div class="bar"><span></span></div>
+        <p class="status"></p>
+        <button class="btn ghost small" id="dep-cancel" type="button">Annuler</button>
+      </div>
+    </div>
+
+    <div class="card center" id="done-card" hidden>
+      <div class="done-check" aria-hidden="true">✓</div>
+      <h2>Fichiers envoyés</h2>
+      <p class="muted" id="done-info"></p>
+      <div class="actions centered"><button class="btn ghost" id="dep-again" type="button">Envoyer d'autres fichiers</button></div>
+    </div>
+
+    <div class="alert" id="error" role="alert" hidden></div>
+
+    <p class="muted small center">Propulsé par <a href="/">convertor</a> — chiffrement de bout en bout, aucun compte nécessaire.</p>
+  </main>
+
+  <script src="/vendor/fflate.js?v=20261208"></script>
+  <script src="/js/crypto.js?v=20261208"></script>
+  <script src="/js/icons.js?v=20261208"></script>
+  <script src="/js/common.js?v=20261208"></script>
+  <script src="/js/upload.js?v=20261208"></script>
+  <script src="/js/deposit.js?v=20261208"></script>
+</body>
+</html>

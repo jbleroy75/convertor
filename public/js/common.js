@@ -125,7 +125,7 @@
 
   // Onglets : convert / compress / tools / transfer. Les liens du menu y mènent
   // (#zip, ancien lien, ouvre l'onglet Outils sur « Créer un ZIP »).
-  const HASH_TO_MODE = { '#convertir': 'convert', '#compresser': 'compress', '#outils': 'tools', '#zip': 'tools', '#transfert': 'transfer' };
+  const HASH_TO_MODE = { '#convertir': 'convert', '#compresser': 'compress', '#outils': 'tools', '#zip': 'tools', '#transfert': 'transfer', '#recevoir': 'transfer' };
   const MODE_TO_HASH = { convert: '#convertir', compress: '#compresser', tools: '#outils', transfer: '#transfert' };
 
   function initTabs() {

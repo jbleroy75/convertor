@@ -13,13 +13,15 @@ const MAX_CHUNK = T.chunkBytes + 16;
 const MAX_CHUNKS = Math.ceil(T.maxTransferBytes / T.chunkBytes) + 1;
 const MAX_META = 64 * 1024;
 const TAG_BYTES = 16;
+// Clé de dépôt emballée pour le demandeur : clé publique éphémère (65) + secret chiffré (32 + 16).
+const WRAPPED_KEY_BYTES = 65 + 32 + 16;
 
 /** Taille des données en clair : chaque bloc chiffré porte un tag GCM de 16 o. */
 function plaintextBytes(t) {
   return t.storedBytes - TAG_BYTES * Object.keys(t.chunks).length;
 }
 
-function transfersRouter(store) {
+function transfersRouter(store, { requests, push } = {}) {
   const router = express.Router();
   const json = express.json({ limit: '128kb' });
 
@@ -70,10 +72,15 @@ function transfersRouter(store) {
       // Lien lisible par une IA : la clé est dans le chemin, le serveur déchiffre à la demande.
       // Pas de mot de passe (le lien suffit) ni de limite de téléchargements (une IA relit souvent le lien).
       const aiAccess = b.aiAccess === true;
+      // Dépôt dans une demande de fichiers : conservé 30 jours, téléchargeable sans limite par le demandeur.
+      const request = b.requestId !== undefined ? requests?.get(String(b.requestId)) : null;
+      if (b.requestId !== undefined && (!request || !requests.isOpen(request)))
+        return res.status(404).json({ error: 'Cette demande de fichiers est close ou a expiré' });
       const pwSalt = hasPassword ? b64(b.pwSalt, 16) : null;
       const pwIter = hasPassword ? Number(b.pwIter) : 0;
       if (b.v !== 1 || !T.expiryChoices.includes(expiresIn) || !T.maxDownloadsChoices.includes(maxDownloads) || !hkdfSalt || !authHash)
         return res.status(400).json({ error: 'Paramètres invalides' });
+      if (request && (aiAccess || hasPassword)) return res.status(400).json({ error: 'Paramètres invalides' });
       if (aiAccess && hasPassword) return res.status(400).json({ error: 'Un lien lisible par une IA ne peut pas avoir de mot de passe' });
       if (hasPassword && (!pwSalt || !Number.isInteger(pwIter) || pwIter < 100_000 || pwIter > 10_000_000))
         return res.status(400).json({ error: 'Paramètres de mot de passe invalides' });
@@ -84,11 +91,12 @@ function transfersRouter(store) {
         v: 1,
         id: randomId(16),
         createdAt: Date.now(),
-        expiresIn,
+        expiresIn: request ? config.request.depositExpiry : expiresIn,
         expiresAt: 0,
-        maxDownloads: aiAccess ? 0 : maxDownloads,
+        maxDownloads: aiAccess || request ? 0 : maxDownloads,
         downloads: 0,
         aiAccess,
+        requestId: request ? request.id : undefined,
         hkdfSalt: hkdfSalt.toString('base64url'),
         hasPassword,
         pwSalt: pwSalt ? pwSalt.toString('base64url') : null,
@@ -175,11 +183,25 @@ function transfersRouter(store) {
         return res.status(400).json({ error: 'Blocs manquants ou en trop' });
       // Tous les blocs sauf le dernier doivent être pleins.
       for (let i = 0; i < chunkCount - 1; i++) if (t.chunks[i] !== MAX_CHUNK) return res.status(400).json({ error: `Bloc ${i} incomplet` });
+      let request = null;
+      if (t.requestId) {
+        request = requests.get(t.requestId);
+        const wrapped = b64(req.body?.wrappedKey, WRAPPED_KEY_BYTES);
+        if (!wrapped) return res.status(400).json({ error: 'Clé de dépôt invalide' });
+        if (!request || !requests.isOpen(request)) return res.status(404).json({ error: 'Cette demande de fichiers est close ou a expiré' });
+        t.wrappedKey = wrapped.toString('base64url');
+      }
       t.chunkCount = chunkCount;
       t.encMeta = encMeta.toString('base64url');
       t.complete = true;
-      t.expiresAt = Date.now() + t.expiresIn * 1000;
+      t.completedAt = Date.now();
+      t.expiresAt = t.completedAt + t.expiresIn * 1000;
       await store.save(t);
+      if (request) {
+        request.deposits++;
+        await requests.save(request);
+        push?.notify(request, { type: 'deposit', id: request.id, count: request.deposits }, (r) => requests.save(r));
+      }
       res.json({ id: t.id, expiresAt: t.expiresAt, maxDownloads: t.maxDownloads });
     } catch (e) {
       next(e);
@@ -188,13 +210,35 @@ function transfersRouter(store) {
 
   router.get('/:id/status', requireOwner, (req, res) => {
     const t = req.transfer;
-    res.json({ complete: t.complete, expiresAt: t.expiresAt, downloads: t.downloads, maxDownloads: t.maxDownloads });
+    res.json({ complete: t.complete, expiresAt: t.expiresAt, downloads: t.downloads, maxDownloads: t.maxDownloads, aiAccess: !!t.aiAccess, notify: !!t.push?.length });
   });
 
   // Coupe définitivement l'accès « IA » d'un envoi : il ne reste lisible que par le lien chiffré classique.
   router.delete('/:id/ai', requireOwner, async (req, res, next) => {
     try {
       req.transfer.aiAccess = false;
+      await store.save(req.transfer);
+      res.status(204).end();
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Notifications « votre fichier a été téléchargé » (abonnement Web Push du navigateur expéditeur).
+  router.post('/:id/push', requireOwner, json, async (req, res, next) => {
+    try {
+      if (!push?.publicKey) return res.status(503).json({ error: 'Notifications désactivées sur ce serveur' });
+      if (!push.subscribe(req.transfer, req.body?.subscription)) return res.status(400).json({ error: 'Abonnement invalide' });
+      await store.save(req.transfer);
+      res.status(204).end();
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.delete('/:id/push', requireOwner, json, async (req, res, next) => {
+    try {
+      push?.unsubscribe(req.transfer, String(req.body?.endpoint || ''));
       await store.save(req.transfer);
       res.status(204).end();
     } catch (e) {
@@ -243,6 +287,7 @@ function transfersRouter(store) {
       const ticket = randomId(24);
       t.tickets[ticket] = { expiresAt: Date.now() + T.ticketTtlMs };
       await store.save(t);
+      if (!t.requestId) push?.notify(t, { type: 'download', id: t.id, count: t.downloads }, (x) => store.save(x));
       res.set('Cache-Control', 'no-store');
       res.json({ ticket, downloadsLeft: t.maxDownloads ? t.maxDownloads - t.downloads : null });
     } catch (e) {

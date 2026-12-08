@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const fflate = require('fflate');
 const C = require('../public/js/crypto.js');
-const { startServer } = require('./helpers');
+const { startServer, needs, sh, root } = require('./helpers');
+const path = require('path');
+const fs = require('fs');
 
 let srv;
 test.before(async () => (srv = await startServer()));
@@ -51,26 +53,61 @@ function browserZip(files) {
   return Buffer.concat(out);
 }
 
-test('fichier seul : lisible directement, sans JavaScript ni fragment, autant de fois que voulu', async () => {
-  const text = Buffer.from('Rapport trimestriel\nChiffre d’affaires : 42 k€\n');
-  const { url, id, auth } = await upload(text, { name: 'rapport.txt', type: 'text/plain', zipped: false }, { maxDownloads: 1 });
+test('fichier seul : page lisible sans JavaScript (consigne + texte), original intact, ouvertures comptées', async () => {
+  const text = Buffer.from('Rapport trimestriel\nChiffre d’affaires : 42 k€ <b>\n');
+  const { url, id, auth } = await upload(text, { name: 'rapport.txt', type: 'text/plain', zipped: false, prompt: 'Résume ce rapport en 3 points.' }, { maxDownloads: 1 });
   for (let i = 0; i < 3; i++) {
     const res = await fetch(url);
     assert.equal(res.status, 200);
-    assert.match(res.headers.get('content-type'), /^text\/plain; charset=utf-8/);
-    assert.match(res.headers.get('content-disposition'), /^inline;.*rapport\.txt/);
+    assert.match(res.headers.get('content-type'), /^text\/html/);
     assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
-    assert.deepEqual(Buffer.from(await res.arrayBuffer()), text);
+    const html = await res.text();
+    assert.ok(html.includes('Résume ce rapport en 3 points.'));
+    assert.ok(html.includes('Chiffre d’affaires : 42 k€ &lt;b&gt;'), 'texte du fichier, échappé');
   }
+  // Préchauffage par la page d'envoi : non compté.
+  await fetch(url, { headers: { 'X-Warmup': '1' } });
+  const raw = await fetch(`${url}/fichier/rapport.txt`);
+  assert.match(raw.headers.get('content-type'), /^text\/plain; charset=utf-8/);
+  assert.match(raw.headers.get('content-disposition'), /^inline;.*rapport\.txt/);
+  assert.deepEqual(Buffer.from(await raw.arrayBuffer()), text);
   const status = await (await fetch(`${srv.base}/api/transfers/${id}/status`, { headers: auth })).json();
   assert.equal(status.downloads, 3);
   assert.equal(status.maxDownloads, 0);
 });
 
+test('PDF : texte extrait sur la page ; PDF scanné : OCR', { ...needs('pdftotext', 'pdftoppm', 'tesseract'), timeout: 90_000 }, async () => {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]).drawText('Bail commercial - Loyer annuel : 18 000 euros', { x: 50, y: 760, size: 16, font: await doc.embedFont(StandardFonts.Helvetica) });
+  const { url } = await upload(Buffer.from(await doc.save()), { name: 'bail.pdf', type: 'application/pdf', zipped: false });
+  assert.match(await (await fetch(url)).text(), /Loyer annuel : 18 000 euros/);
+
+  // Scan : une image dans un PDF, sans couche texte.
+  const dir = fs.mkdtempSync(path.join(root, 'aiscan-'));
+  sh(dir, 'convert', ['-size', '1400x200', 'xc:white', '-fill', 'black', '-pointsize', '64', '-annotate', '+40+120', 'Attestation de domicile', 'p.png']);
+  const scan = await PDFDocument.create();
+  const img = await scan.embedPng(fs.readFileSync(path.join(dir, 'p.png')));
+  scan.addPage([700, 100]).drawImage(img, { x: 0, y: 0, width: 700, height: 100 });
+  const s2 = await upload(Buffer.from(await scan.save()), { name: 'scan.pdf', type: 'application/pdf', zipped: false });
+  const html = await (await fetch(s2.url)).text();
+  assert.match(html, /OCR/);
+  assert.match(html, /Attestation de domicile/);
+});
+
+test('image scannée : texte reconnu par OCR', { ...needs('tesseract', 'convert'), timeout: 60_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(root, 'aiocr-'));
+  sh(dir, 'convert', ['-size', '1400x200', 'xc:white', '-fill', 'black', '-pointsize', '64', '-annotate', '+40+120', 'Facture 2026 total 1250 euros', 'scan.png']);
+  const { url } = await upload(fs.readFileSync(path.join(dir, 'scan.png')), { name: 'scan.png', type: 'image/png', zipped: false });
+  const html = await (await fetch(url)).text();
+  assert.match(html, /Facture 2026/);
+  assert.match(html, /<img class="ai-img"/);
+});
+
 test('gros fichier sur plusieurs blocs : flux déchiffré intact', { timeout: 60_000 }, async () => {
   const data = crypto.randomBytes(2 * C.CHUNK_BYTES + 777);
   const { url } = await upload(data, { name: 'video.mp4', type: 'video/mp4', zipped: false });
-  const res = await fetch(url);
+  const res = await fetch(`${url}/fichier/video.mp4`);
   assert.equal(res.headers.get('content-type'), 'video/mp4');
   assert.equal(res.headers.get('content-length'), String(data.length));
   assert.ok(Buffer.from(await res.arrayBuffer()).equals(data));
@@ -78,7 +115,7 @@ test('gros fichier sur plusieurs blocs : flux déchiffré intact', { timeout: 60
 
 test('HTML et SVG servis en texte brut (jamais exécutés sur le domaine)', async () => {
   const { url } = await upload(Buffer.from('<script>alert(1)</script>'), { name: 'page.html', type: 'text/html', zipped: false });
-  const res = await fetch(url);
+  const res = await fetch(`${url}/fichier`);
   assert.match(res.headers.get('content-type'), /^text\/plain/);
 });
 

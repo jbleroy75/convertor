@@ -8,6 +8,9 @@ services:
       TRANSFER_MAX_GB: ${TRANSFER_MAX_GB:-50}
       TRANSFER_STORAGE_GB: ${TRANSFER_STORAGE_GB:-200}
       CONVERT_MAX_FILE_MB: ${CONVERT_MAX_FILE_MB:-1024}
+      # Notifications Web Push : nécessitent un accès sortant aux services de push des navigateurs,
+      # que le réseau interne ci-dessous interdit. Désactivées ici ; actives par défaut ailleurs (Coolify).
+      PUSH_ENABLED: ${PUSH_ENABLED:-0}
     volumes:
       - transfers:/data
       - convert-tmp:/tmp/convertor

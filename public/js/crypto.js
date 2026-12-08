@@ -120,8 +120,87 @@
     return JSON.parse(dec.decode(plain));
   }
 
+  // --- Demandes de fichiers -------------------------------------------------
+  //
+  // Le demandeur crée une paire de clés ECDH P-256 dans son navigateur.
+  //  - Lien de dépôt  /d/<id>#<clé publique>        : partagé avec ceux qui envoient.
+  //  - Lien de boîte  /r/<id>#<clé privée + jeton>  : gardé par le demandeur.
+  // Chaque dépôt est un transfert ordinaire ; son secret (32 o) est « emballé » pour le
+  // demandeur (ECDH éphémère + HKDF + AES-GCM). Le serveur ne voit ni la clé privée ni la
+  // publique, et ne peut donc ni lire les dépôts ni substituer sa propre clé.
+
+  const EC = { name: 'ECDH', namedCurve: 'P-256' };
+  const PUB_BYTES = 65;
+  const WRAPPED_BYTES = PUB_BYTES + 32 + TAG_BYTES;
+
+  /** @returns {Promise<{pub: Uint8Array, inbox: Uint8Array}>} inbox = d | x | y | jeton propriétaire */
+  async function generateRequestKeys(ownerToken) {
+    const pair = await subtle.generateKey(EC, true, ['deriveBits']);
+    const jwk = await subtle.exportKey('jwk', pair.privateKey);
+    const pub = new Uint8Array(await subtle.exportKey('raw', pair.publicKey));
+    const inbox = new Uint8Array(128);
+    inbox.set(b64urlDecode(jwk.d), 0);
+    inbox.set(pub.subarray(1, 33), 32);
+    inbox.set(pub.subarray(33, 65), 64);
+    inbox.set(ownerToken, 96);
+    return { pub, inbox };
+  }
+
+  /** Décode le secret du lien de boîte de réception. */
+  async function openInbox(inbox) {
+    if (!(inbox instanceof Uint8Array) || inbox.length !== 128) throw new Error('Lien de boîte de réception invalide');
+    const jwk = { kty: 'EC', crv: 'P-256', d: b64urlEncode(inbox.subarray(0, 32)), x: b64urlEncode(inbox.subarray(32, 64)), y: b64urlEncode(inbox.subarray(64, 96)), ext: true };
+    const privateKey = await subtle.importKey('jwk', jwk, EC, false, ['deriveBits']);
+    const pub = new Uint8Array(PUB_BYTES);
+    pub[0] = 4;
+    pub.set(inbox.subarray(32, 96), 1);
+    return { privateKey, pub, ownerToken: inbox.slice(96) };
+  }
+
+  async function wrapKey(shared, ephPub) {
+    const base = await subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']);
+    return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: ephPub, info: enc.encode('convertor/v1/request-wrap') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  /** Emballe le secret d'un dépôt pour le demandeur : clé publique éphémère | secret chiffré. */
+  async function wrapSecret(recipientPub, secret) {
+    if (!(recipientPub instanceof Uint8Array) || recipientPub.length !== PUB_BYTES) throw new Error('Lien de dépôt invalide');
+    const recipient = await subtle.importKey('raw', recipientPub, EC, false, []);
+    const eph = await subtle.generateKey(EC, true, ['deriveBits']);
+    const ephPub = new Uint8Array(await subtle.exportKey('raw', eph.publicKey));
+    const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: recipient }, eph.privateKey, 256));
+    // Clé à usage unique (clé éphémère neuve à chaque fois) => nonce constant sans risque.
+    const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: META_IV }, await wrapKey(shared, ephPub), secret));
+    return concat(ephPub, ct);
+  }
+
+  async function unwrapSecret(privateKey, wrapped) {
+    if (!(wrapped instanceof Uint8Array) || wrapped.length !== WRAPPED_BYTES) throw new Error('Clé de dépôt invalide');
+    const ephPub = wrapped.subarray(0, PUB_BYTES);
+    const eph = await subtle.importKey('raw', ephPub, EC, false, []);
+    const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: eph }, privateKey, 256));
+    try {
+      return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: META_IV }, await wrapKey(shared, ephPub), wrapped.subarray(PUB_BYTES)));
+    } catch (e) {
+      throw new Error('Ce dépôt ne peut pas être déchiffré avec cette boîte de réception');
+    }
+  }
+
+  /** Clé des informations de la demande (titre, message) : dérivée de la clé publique, absente du serveur. */
+  async function requestInfoKey(pub) {
+    const base = await subtle.importKey('raw', pub, 'HKDF', false, ['deriveKey']);
+    return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode('convertor/v1/request-info') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
   const api = {
     VERSION,
+    PUB_BYTES,
+    WRAPPED_BYTES,
+    generateRequestKeys,
+    openInbox,
+    wrapSecret,
+    unwrapSecret,
+    requestInfoKey,
     CHUNK_BYTES,
     TAG_BYTES,
     PBKDF2_ITERATIONS,
