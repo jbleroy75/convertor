@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Boîte de réception — Convertor</title>
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/style.css?v=20261208">
+</head>
+<body class="receive">
+  <header class="site">
+    <div class="site-inner">
+      <a class="logo" href="/" aria-label="Convertor, accueil">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 19a12 12 0 0 1 20.5-8.5" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/><path d="M24 4.5l6.5 6.5-8 2.5z" fill="currentColor"/><path d="M32 21a12 12 0 0 1-20.5 8.5" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/><path d="M16 35.5L9.5 29l8-2.5z" fill="currentColor"/></svg>
+        <span>convertor</span>
+      </a>
+      <span class="badge-secure">🔒 Chiffré de bout en bout</span>
+    </div>
+  </header>
+
+  <main class="receive-main">
+    <section class="hero">
+      <p class="eyebrow">Boîte de réception</p>
+      <h1 id="inbox-title">Fichiers <span>reçus</span></h1>
+      <p class="lead" id="inbox-lead">Déchiffrés dans votre navigateur avec votre clé privée.</p>
+    </section>
+
+    <div class="card" id="loading">
+      <div class="progress"><div class="bar indeterminate"><span></span></div><p class="status">Ouverture de la boîte…</p></div>
+    </div>
+
+    <div class="card" id="share-card" hidden>
+      <div class="inbox-head">
+        <h2>Lien de dépôt à partager</h2>
+        <span class="pill" id="inbox-state"></span>
+      </div>
+      <div class="linkbox">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>
+        <input type="text" id="deposit-link" readonly aria-label="Lien de dépôt">
+        <button class="btn primary small" id="deposit-copy" type="button">Copier</button>
+      </div>
+      <label class="switch-row">
+        <span><b>M'avertir à chaque dépôt</b><small>Notification sur cet appareil dès qu'un fichier arrive.</small></span>
+        <input type="checkbox" class="switch" id="inbox-notify">
+      </label>
+      <p class="muted small hint" id="inbox-notify-hint" hidden></p>
+      <div class="actions">
+        <button class="btn ghost small" id="inbox-close" type="button">Ne plus accepter de dépôts</button>
+        <button class="btn ghost small danger" id="inbox-delete" type="button">Supprimer la demande et les fichiers</button>
+      </div>
+    </div>
+
+    <div class="card" id="files-card" hidden>
+      <div class="inbox-head"><h2 id="files-count">Fichiers reçus</h2><button class="link-btn small" id="inbox-refresh" type="button">Actualiser</button></div>
+      <ul class="deposits" id="deposits"></ul>
+      <p class="muted small">Chaque fichier reste disponible 30 jours après son dépôt.</p>
+    </div>
+
+    <div class="alert" id="error" role="alert" hidden></div>
+    <p class="muted small center">Ce lien est privé : il contient votre clé. Ne le partagez pas — partagez le lien de dépôt.</p>
+  </main>
+
+  <script src="/js/crypto.js?v=20261208"></script>
+  <script src="/js/icons.js?v=20261208"></script>
+  <script src="/js/common.js?v=20261208"></script>
+  <script src="/js/notify.js?v=20261208"></script>
+  <script src="/js/inbox.js?v=20261208"></script>
+</body>
+</html>

@@ -7,8 +7,12 @@
   <meta name="description" content="Convertissez n'importe quel fichier (images, vidéos, audio, documents, PDF), créez des ZIP et transférez de gros fichiers chiffrés de bout en bout.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-title" content="Convertor">
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/style.css?v=20261207">
+  <link rel="stylesheet" href="/css/style.css?v=20261208">
 </head>
 <body>
   <header class="site">
@@ -156,6 +160,12 @@
 
       <!-- Transfert sécurisé -->
       <div id="panel-transfer" role="tabpanel" class="panel" hidden>
+        <div class="segmented" role="tablist" aria-label="Envoyer ou recevoir">
+          <button role="tab" type="button" data-sub="send" aria-selected="true">Envoyer des fichiers</button>
+          <button role="tab" type="button" data-sub="request" aria-selected="false">Recevoir des fichiers</button>
+        </div>
+
+        <div id="sub-send">
         <div id="send-card">
           <label class="drop" id="send-drop">
             <input type="file" id="send-input" multiple hidden>
@@ -173,6 +183,26 @@
           <ul class="file-rows" id="send-files"></ul>
 
           <div id="send-options" class="send-options" hidden>
+            <fieldset class="share-mode">
+              <legend>Qui pourra lire le fichier ?</legend>
+              <label class="mode">
+                <input type="radio" name="send-mode" value="e2e" checked>
+                <span><b>🔒 Chiffré de bout en bout</b> <em>par défaut</em>
+                  <small>Seules les personnes qui ont le lien peuvent le lire, dans leur navigateur. Le serveur ne voit jamais le contenu. Les IA ne peuvent pas le lire.</small></span>
+              </label>
+              <label class="mode">
+                <input type="radio" name="send-mode" value="ai" id="send-ai">
+                <span><b>🤖 Lisible par une IA</b>
+                  <small>Vous pourrez donner le lien à ChatGPT, Claude, Gemini… pour qu'elle analyse le fichier. Le serveur le déchiffre à l'ouverture
+                    (ce n'est plus du bout en bout), sans mot de passe, ouvertures illimitées jusqu'à l'expiration. Accès IA désactivable à tout moment dans « Mes envois ».</small></span>
+              </label>
+            </fieldset>
+
+            <label id="send-ai-box" hidden>Consigne pour l'IA <span class="muted">(optionnel)</span>
+              <textarea id="send-prompt" rows="3" maxlength="4000" placeholder="Ex. : Résume ce bail en 5 points et liste les clauses à risque pour le locataire."></textarea>
+              <span class="muted small help">Affichée en tête de la page que lira l'IA, et préremplie quand vous ouvrez ChatGPT ou Claude.</span>
+            </label>
+
             <div class="grid">
               <label>Expiration du lien
                 <select id="send-expiry">
@@ -206,6 +236,12 @@
 
             <label class="check"><input type="checkbox" id="send-zip"> Zipper les fichiers (automatique s'il y en a plusieurs)</label>
 
+            <label class="switch-row">
+              <span><b>M'avertir</b><small>Une notification sur cet appareil à chaque téléchargement (ou ouverture du lien IA).</small></span>
+              <input type="checkbox" class="switch" id="send-notify">
+            </label>
+            <p class="muted small hint" id="send-notify-hint" hidden></p>
+
             <div class="actions">
               <button class="btn primary go" id="send-go">Chiffrer et envoyer</button>
               <button class="link-btn" id="send-clear" type="button">Tout retirer</button>
@@ -230,6 +266,16 @@
             <button class="btn primary small" id="send-copy">Copier</button>
           </div>
           <p class="muted small" id="send-result-info"></p>
+          <div id="send-result-ai" class="ai-launch" hidden>
+            <p class="small"><b>🤖 Lisible par une IA.</b> Ouvrez-la directement avec votre consigne :</p>
+            <div class="actions">
+              <a class="btn dark" id="open-chatgpt" target="_blank" rel="noopener noreferrer">Ouvrir dans ChatGPT</a>
+              <a class="btn dark" id="open-claude" target="_blank" rel="noopener noreferrer">Ouvrir dans Claude</a>
+              <button class="btn ghost" id="copy-ai" type="button">Copier consigne + lien</button>
+            </div>
+            <p class="muted small">Pour Gemini, Perplexity ou une autre IA : copiez et collez. Le lien s'ouvre aussi dans un navigateur.</p>
+          </div>
+          <p class="muted small" id="send-result-notify" hidden>🔔 Vous serez averti sur cet appareil.</p>
           <div class="actions">
             <button class="btn ghost" id="send-again">Envoyer d'autres fichiers</button>
           </div>
@@ -239,6 +285,67 @@
           <h2>Mes envois</h2>
           <p class="muted small">Gardés uniquement dans ce navigateur. Vous pouvez supprimer un envoi à tout moment.</p>
           <ul class="transfers" id="my-transfers-list"></ul>
+        </div>
+        </div>
+
+        <!-- Demande de fichiers -->
+        <div id="sub-request" hidden>
+          <div id="req-card">
+            <div class="req-intro">
+              <span class="feat-icon blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 13h4l2 3h4l2-3h4M5 13l2.5-7h9L19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/></svg></span>
+              <div>
+                <h2>Demandez des fichiers à n'importe qui</h2>
+                <p class="muted">Partagez un lien : on y dépose ses fichiers, chiffrés dans son navigateur. Vous seul pouvez les ouvrir — pas même le serveur.</p>
+              </div>
+            </div>
+            <label>Ce que vous demandez
+              <input type="text" id="req-title" maxlength="120" placeholder="Ex. : Pièces pour le dossier de location">
+            </label>
+            <label>Message <span class="muted">(optionnel)</span>
+              <textarea id="req-message" rows="3" maxlength="2000" placeholder="Ex. : Pièce d'identité, 3 derniers bulletins de salaire et dernier avis d'imposition."></textarea>
+            </label>
+            <div class="grid">
+              <label>Accepter des dépôts pendant
+                <select id="req-open">
+                  <option value="86400">1 jour</option>
+                  <option value="604800" selected>7 jours</option>
+                  <option value="2592000">30 jours</option>
+                </select>
+              </label>
+            </div>
+            <label class="switch-row">
+              <span><b>M'avertir à chaque dépôt</b><small>Une notification sur cet appareil dès qu'un fichier arrive.</small></span>
+              <input type="checkbox" class="switch" id="req-notify">
+            </label>
+            <p class="muted small hint" id="req-notify-hint" hidden></p>
+            <div class="actions">
+              <button class="btn primary go" id="req-go" type="button">Créer le lien de dépôt</button>
+            </div>
+            <div class="alert" id="req-error" role="alert" hidden></div>
+          </div>
+
+          <div class="result" id="req-result" hidden>
+            <h2>✅ Votre lien de dépôt est prêt</h2>
+            <p>Envoyez-le aux personnes qui doivent vous transmettre des fichiers. Elles n'ont besoin d'aucun compte.</p>
+            <div class="linkbox">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>
+              <input type="text" id="req-link" readonly aria-label="Lien de dépôt">
+              <button class="btn primary small" id="req-copy" type="button">Copier</button>
+            </div>
+            <p class="muted small">Les fichiers reçus vous attendent dans votre boîte de réception, enregistrée dans ce navigateur.
+              Pour la retrouver sur un autre appareil, gardez son lien privé (bouton ci-dessous) : il contient votre clé.</p>
+            <div class="actions">
+              <a class="btn primary" id="req-inbox">Ouvrir la boîte de réception</a>
+              <button class="btn ghost" id="req-inbox-copy" type="button">Copier le lien privé de la boîte</button>
+              <button class="link-btn" id="req-again" type="button">Nouvelle demande</button>
+            </div>
+          </div>
+
+          <div class="mine" id="my-requests" hidden>
+            <h2>Mes demandes</h2>
+            <p class="muted small">Gardées uniquement dans ce navigateur.</p>
+            <ul class="transfers" id="my-requests-list"></ul>
+          </div>
         </div>
       </div>
     </section>
@@ -310,11 +417,14 @@
 
   <footer class="muted small">convertor · convertor.jbleroy.fr</footer>
 
-  <script src="/vendor/fflate.js?v=20261207"></script>
-  <script src="/js/crypto.js?v=20261207"></script>
-  <script src="/js/icons.js?v=20261207"></script>
-  <script src="/js/common.js?v=20261207"></script>
-  <script src="/js/convert.js?v=20261207"></script>
-  <script src="/js/send.js?v=20261207"></script>
+  <script src="/vendor/fflate.js?v=20261208"></script>
+  <script src="/js/crypto.js?v=20261208"></script>
+  <script src="/js/icons.js?v=20261208"></script>
+  <script src="/js/common.js?v=20261208"></script>
+  <script src="/js/convert.js?v=20261208"></script>
+  <script src="/js/notify.js?v=20261208"></script>
+  <script src="/js/upload.js?v=20261208"></script>
+  <script src="/js/send.js?v=20261208"></script>
+  <script src="/js/request.js?v=20261208"></script>
 </body>
 </html>

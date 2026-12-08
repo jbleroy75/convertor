@@ -39,8 +39,17 @@ Destiné à `https://convertor.jbleroy.fr`.
 - **Expiration** (1 h → 30 j) et **nombre de téléchargements limité** (autodestruction possible dès le 1er)
 - **Gros fichiers** : jusqu'à 50 Go (réglable), envoi en parallèle avec reprise automatique, téléchargement déchiffré **en flux** via un service worker (aucune limite mémoire)
 - Plusieurs fichiers ou un dossier → ZIP créé à la volée dans le navigateur (limite 4 Go pour un ZIP ; un fichier seul n'a pas cette limite)
+- **Lien lisible par une IA** (choix à chaque envoi, « Chiffré de bout en bout » par défaut ; accès IA désactivable ensuite dans « Mes envois ») : lien `/ia/<id>/<clé>` qu'un assistant IA (ChatGPT, Claude, Gemini…) peut ouvrir sans JavaScript. Fichier seul → servi directement (PDF, image, texte…) ; ZIP → page listant les fichiers, chacun extrait à la volée. Le serveur déchiffre au moment de la lecture (ce n'est plus du bout en bout pour cet envoi, rien n'est écrit en clair), pas de mot de passe, ouvertures illimitées jusqu'à l'expiration ; HTML/SVG/code servis en texte brut
+- **Consigne pour l'IA** : la page lue par l'IA affiche votre consigne, le texte du fichier (PDF via pdftotext, **scans et photos via OCR Tesseract**, DOCX/ODT/EPUB via pandoc, tableurs et présentations via LibreOffice) et un lien vers l'original. Boutons « Ouvrir dans ChatGPT / Claude » avec la consigne préremplie. Le texte extrait est gardé 1 h en mémoire seulement ; le fichier déchiffré n'existe sur disque que le temps de l'extraction
+- **Notifications** (Web Push, interrupteur « M'avertir ») : à chaque téléchargement, ouverture du lien IA (au plus une par 10 min) ou nouveau dépôt. Le serveur n'envoie que l'identifiant, le nom du fichier reste dans le navigateur. Sur iPhone/iPad : ajouter le site à l'écran d'accueil d'abord (iOS 16.4+). Le conteneur doit pouvoir joindre les services de push (`PUSH_ENABLED=0` pour désactiver)
 - « Mes envois » : suivi des téléchargements et suppression à tout moment (stocké dans le navigateur, sans la clé)
 - CSP stricte, aucun script tiers, aucun cookie, aucun traceur, pas de journal d'accès
+
+### Demander des fichiers
+- Onglet Transfert → **Recevoir des fichiers** : un lien de dépôt `/d/<id>#<clé publique>` à envoyer à n'importe qui (sans compte)
+- Les fichiers déposés sont **chiffrés dans le navigateur de l'expéditeur pour vous seul** : clé ECDH P-256 générée chez vous, clé privée uniquement dans votre lien de boîte de réception `/r/<id>#…` (et dans ce navigateur). Le serveur n'a ni la clé privée ni la clé publique : il ne peut ni lire les dépôts ni glisser sa propre clé
+- Titre et message de la demande chiffrés aussi ; nom de l'expéditeur et message facultatifs, chiffrés
+- Dépôts acceptés 1, 7 ou 30 jours ; chaque fichier gardé 30 jours ; clore ou tout supprimer à tout moment ; notification à chaque dépôt
 
 ## Déploiement (Docker + HTTPS automatique)
 

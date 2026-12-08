@@ -10,11 +10,19 @@ const { TransferStore } = require('./transfers/store');
 const convertRouter = require('./routes/convert');
 const transfersRouter = require('./routes/transfers');
 const toolsRouter = require('./routes/tools');
+const aiRouter = require('./routes/ai');
+const requestsRouter = require('./routes/requests');
+const { RequestStore } = require('./requests/store');
+const { Push } = require('./push');
 
-async function createApp({ store } = {}) {
+async function createApp({ store, requests, push } = {}) {
   await fsp.mkdir(config.tmpDir, { recursive: true, mode: 0o700 });
   store ??= new TransferStore();
   await store.init();
+  requests ??= new RequestStore();
+  await requests.init(store);
+  push ??= new Push();
+  await push.init();
 
   const app = express();
   app.disable('x-powered-by');
@@ -30,7 +38,9 @@ async function createApp({ store } = {}) {
     res.json({ ok: true, tools: missing.length ? 'incomplete' : 'ok', missing });
   });
   app.use('/api', convertRouter);
-  app.use('/api/transfers', transfersRouter(store));
+  app.use('/api/transfers', transfersRouter(store, { requests, push }));
+  app.use('/api/requests', requestsRouter(requests, push));
+  app.get('/api/push/key', (req, res) => (push.publicKey ? res.json({ publicKey: push.publicKey }) : res.status(404).json({ error: 'Notifications désactivées' })));
   app.use('/api/tools', toolsRouter);
   app.use('/api', (req, res) => res.status(404).json({ error: 'Introuvable' }));
 
@@ -38,6 +48,11 @@ async function createApp({ store } = {}) {
     res.sendFile(path.join(__dirname, '..', 'node_modules', 'fflate', 'umd', 'index.js'), { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } })
   );
   // Page de réception : /t/<id>#<clé>  (la clé, dans le fragment, n'est jamais envoyée au serveur).
+  // Lien lisible par une IA (option de l'expéditeur) : /ia/<id>/<clé>, déchiffré par le serveur.
+  app.use('/ia', aiRouter(store, push));
+  // Demande de fichiers : page de dépôt /d/<id>#<clé publique>, boîte de réception /r/<id>#<clé privée>.
+  app.get('/d/:id', (req, res) => res.sendFile(path.join(pub, 'deposit.html'), { headers: { 'Cache-Control': 'no-store' } }));
+  app.get('/r/:id', (req, res) => res.sendFile(path.join(pub, 'inbox.html'), { headers: { 'Cache-Control': 'no-store' } }));
   app.get('/t/:id', (req, res) => res.sendFile(path.join(pub, 'receive.html'), { headers: { 'Cache-Control': 'no-store' } }));
   // Le service worker de téléchargement doit pouvoir contrôler tout le site.
   app.get('/sw.js', (req, res) => res.sendFile(path.join(pub, 'sw.js'), { headers: { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' } }));
@@ -58,7 +73,7 @@ async function createApp({ store } = {}) {
     res.status(500).json({ error: 'Erreur interne du serveur' });
   });
 
-  return { app, store };
+  return { app, store, requests, push };
 }
 
 if (require.main === module) {

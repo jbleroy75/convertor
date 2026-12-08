@@ -48,4 +48,30 @@ module.exports = {
     // Au-delà, le transfert est détruit (anti brute-force du mot de passe).
     maxFailedAuth: 10,
   },
+
+  request: {
+    // Durée pendant laquelle une demande accepte des dépôts.
+    openChoices: [86400, 7 * 86400, 30 * 86400],
+    // Conservation de chaque fichier déposé (à partir du dépôt).
+    depositExpiry: 30 * 86400,
+    maxDeposits: num('REQUEST_MAX_DEPOSITS', 200),
+    // Une demande expirée reste consultable (pour récupérer les dépôts) jusqu'à…
+    keepAfterCloseMs: 31 * 24 * 3600 * 1000,
+  },
+
+  push: {
+    // Notifications Web Push : le conteneur doit pouvoir joindre les services de push
+    // (fcm.googleapis.com, web.push.apple.com, updates.push.services.mozilla.com…).
+    enabled: process.env.PUSH_ENABLED !== '0',
+    subject: process.env.PUSH_SUBJECT || 'https://convertor.jbleroy.fr',
+    maxSubscriptions: 5,
+  },
+
+  ai: {
+    // Texte extrait (PDF, OCR, documents) affiché sur la page lue par l'IA.
+    maxExtractBytes: num('AI_EXTRACT_MAX_MB', 200) * MiB,
+    maxTextChars: 400_000,
+    ocrMaxPages: num('AI_OCR_MAX_PAGES', 30),
+    ocrLangs: process.env.AI_OCR_LANGS || 'fra+eng',
+  },
 };

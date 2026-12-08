@@ -18,6 +18,7 @@ const REQUIRED = {
   gs: 'Ghostscript (compression PDF)',
   'rsvg-convert': 'librsvg (SVG)',
   pandoc: 'pandoc (Markdown / HTML / EPUB)',
+  tesseract: 'Tesseract (OCR des scans pour les liens IA)',
 };
 
 const cache = new Map();
