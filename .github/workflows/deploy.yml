@@ -25,7 +25,7 @@ jobs:
       - run: npm ci
       # Tests sans outils système (les conversions réelles sont testées en local / dans l'image).
       # Le filigrane (pdf-lib + fflate) se teste ici ; ses 2 tests Ghostscript/Poppler sont sautés.
-      - run: node --test test/crypto.test.js test/data.test.js test/transfer.test.js test/watermark.test.js
+      - run: node --test test/crypto.test.js test/data.test.js test/transfer.test.js test/watermark.test.js test/requests.test.js test/ai.test.js
 
   deploy:
     needs: test
