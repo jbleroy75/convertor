@@ -173,6 +173,21 @@
           <ul class="file-rows" id="send-files"></ul>
 
           <div id="send-options" class="send-options" hidden>
+            <fieldset class="share-mode">
+              <legend>Qui pourra lire le fichier ?</legend>
+              <label class="mode">
+                <input type="radio" name="send-mode" value="e2e" checked>
+                <span><b>🔒 Chiffré de bout en bout</b> <em>par défaut</em>
+                  <small>Seules les personnes qui ont le lien peuvent le lire, dans leur navigateur. Le serveur ne voit jamais le contenu. Les IA ne peuvent pas le lire.</small></span>
+              </label>
+              <label class="mode">
+                <input type="radio" name="send-mode" value="ai" id="send-ai">
+                <span><b>🤖 Lisible par une IA</b>
+                  <small>Vous pourrez donner le lien à ChatGPT, Claude, Gemini… pour qu'elle analyse le fichier. Le serveur le déchiffre à l'ouverture
+                    (ce n'est plus du bout en bout), sans mot de passe, ouvertures illimitées jusqu'à l'expiration. Accès IA désactivable à tout moment dans « Mes envois ».</small></span>
+              </label>
+            </fieldset>
+
             <div class="grid">
               <label>Expiration du lien
                 <select id="send-expiry">
@@ -205,11 +220,6 @@
             <div class="meter" id="send-pw-meter" hidden><span></span><em></em></div>
 
             <label class="check"><input type="checkbox" id="send-zip"> Zipper les fichiers (automatique s'il y en a plusieurs)</label>
-            <label class="check"><input type="checkbox" id="send-ai"> Lien lisible par une IA (ChatGPT, Claude, Gemini…)</label>
-            <p class="muted small hint" id="send-ai-hint" hidden>Une IA à qui vous donnez le lien peut ouvrir et analyser les fichiers directement.
-              En contrepartie, le serveur déchiffre le fichier quand le lien est ouvert (ce n'est plus du chiffrement de bout en bout),
-              le lien n'a pas de mot de passe et peut être ouvert autant de fois que voulu jusqu'à son expiration.</p>
-
             <div class="actions">
               <button class="btn primary go" id="send-go">Chiffrer et envoyer</button>
               <button class="link-btn" id="send-clear" type="button">Tout retirer</button>

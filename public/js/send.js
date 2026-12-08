@@ -116,14 +116,13 @@
   // Lien lisible par une IA : ni mot de passe, ni limite de téléchargements.
   function updateAi() {
     const on = aiBox.checked;
-    $('#send-ai-hint').hidden = !on;
     for (const node of [pw, $('#send-pw-gen'), $('#send-pw-show'), $('#send-downloads')]) node.disabled = on;
     if (on) {
       pw.value = '';
       updateMeter();
     }
   }
-  aiBox.addEventListener('change', updateAi);
+  document.querySelectorAll('input[name="send-mode"]').forEach((r) => r.addEventListener('change', updateAi));
 
   // --- Sources de données -----------------------------------------------------
 
@@ -384,7 +383,7 @@
   $('#send-again').addEventListener('click', () => {
     files = [];
     pw.value = '';
-    aiBox.checked = false;
+    document.querySelector('input[name="send-mode"][value="e2e"]').checked = true;
     updateAi();
     $('#send-link').value = '';
     result.hidden = true;
@@ -427,6 +426,22 @@
           {},
           el('div', { class: 'info' }, el('strong', {}, t.name), el('span', { class: 'muted small' }, `${formatBytes(t.size)} · expire le ${formatDate(t.expiresAt)}${t.password ? ' · 🔑' : ''}${t.ai ? ' · 🤖 lisible par une IA' : ''}`)),
           status,
+          t.ai
+            ? el(
+                'button',
+                {
+                  class: 'btn ghost small',
+                  onclick: async () => {
+                    if (!confirm(`Couper l'accès IA pour « ${t.name} » ? Le lien /ia/… ne fonctionnera plus (définitif). Le fichier reste disponible chiffré, dans un navigateur, jusqu'à son expiration.`)) return;
+                    const r = await fetch(`/api/transfers/${t.id}/ai`, { method: 'DELETE', headers: { Authorization: `Bearer ${t.ownerToken}` }, credentials: 'omit' }).catch(() => null);
+                    if (!r?.ok) return alert('Impossible de couper l’accès IA (envoi expiré ou supprimé ?).');
+                    saveMine(loadMine().map((x) => (x.id === t.id ? { ...x, ai: false } : x)));
+                    renderMine();
+                  },
+                },
+                'Couper l’accès IA'
+              )
+            : null,
           el(
             'button',
             {

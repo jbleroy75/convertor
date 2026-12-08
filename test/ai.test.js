@@ -127,3 +127,12 @@ test('refusé : mauvaise clé, envoi sans l’option IA, IA + mot de passe', asy
   );
   assert.equal(res.status, 400);
 });
+
+test('l’expéditeur peut couper l’accès IA ; le lien chiffré classique reste valable', async () => {
+  const { id, url, auth } = await upload(Buffer.from('abc'), { name: 'a.txt', zipped: false });
+  assert.equal((await fetch(url)).status, 200);
+  assert.equal((await fetch(`${srv.base}/api/transfers/${id}/ai`, { method: 'DELETE' })).status, 404);
+  assert.equal((await fetch(`${srv.base}/api/transfers/${id}/ai`, { method: 'DELETE', headers: auth })).status, 204);
+  assert.equal((await fetch(url)).status, 404);
+  assert.equal((await fetch(`${srv.base}/api/transfers/${id}/params`)).status, 200);
+});

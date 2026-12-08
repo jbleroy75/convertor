@@ -191,6 +191,17 @@ function transfersRouter(store) {
     res.json({ complete: t.complete, expiresAt: t.expiresAt, downloads: t.downloads, maxDownloads: t.maxDownloads });
   });
 
+  // Coupe définitivement l'accès « IA » d'un envoi : il ne reste lisible que par le lien chiffré classique.
+  router.delete('/:id/ai', requireOwner, async (req, res, next) => {
+    try {
+      req.transfer.aiAccess = false;
+      await store.save(req.transfer);
+      res.status(204).end();
+    } catch (e) {
+      next(e);
+    }
+  });
+
   router.delete('/:id', requireOwner, async (req, res, next) => {
     try {
       await store.destroy(req.transfer.id);
