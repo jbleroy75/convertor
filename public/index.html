@@ -205,6 +205,10 @@
             <div class="meter" id="send-pw-meter" hidden><span></span><em></em></div>
 
             <label class="check"><input type="checkbox" id="send-zip"> Zipper les fichiers (automatique s'il y en a plusieurs)</label>
+            <label class="check"><input type="checkbox" id="send-ai"> Lien lisible par une IA (ChatGPT, Claude, Gemini…)</label>
+            <p class="muted small hint" id="send-ai-hint" hidden>Une IA à qui vous donnez le lien peut ouvrir et analyser les fichiers directement.
+              En contrepartie, le serveur déchiffre le fichier quand le lien est ouvert (ce n'est plus du chiffrement de bout en bout),
+              le lien n'a pas de mot de passe et peut être ouvert autant de fois que voulu jusqu'à son expiration.</p>
 
             <div class="actions">
               <button class="btn primary go" id="send-go">Chiffrer et envoyer</button>
@@ -230,6 +234,8 @@
             <button class="btn primary small" id="send-copy">Copier</button>
           </div>
           <p class="muted small" id="send-result-info"></p>
+          <p class="muted small" id="send-result-ai" hidden>🤖 Ce lien est lisible par une IA : collez-le dans ChatGPT, Claude, Gemini… pour qu'elle analyse le fichier.
+            Il s'ouvre aussi dans un navigateur.</p>
           <div class="actions">
             <button class="btn ghost" id="send-again">Envoyer d'autres fichiers</button>
           </div>

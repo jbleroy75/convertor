@@ -17,6 +17,7 @@
   const options = $('#send-options');
   const pw = $('#send-password');
   const zipBox = $('#send-zip');
+  const aiBox = $('#send-ai');
   const go = $('#send-go');
   const progress = $('#send-progress');
   const error = $('#send-error');
@@ -111,6 +112,18 @@
     $('em', meter).textContent = label;
   }
   pw.addEventListener('input', updateMeter);
+
+  // Lien lisible par une IA : ni mot de passe, ni limite de téléchargements.
+  function updateAi() {
+    const on = aiBox.checked;
+    $('#send-ai-hint').hidden = !on;
+    for (const node of [pw, $('#send-pw-gen'), $('#send-pw-show'), $('#send-downloads')]) node.disabled = on;
+    if (on) {
+      pw.value = '';
+      updateMeter();
+    }
+  }
+  aiBox.addEventListener('change', updateAi);
 
   // --- Sources de données -----------------------------------------------------
 
@@ -209,7 +222,8 @@
     if (zipped && total > ZIP_LIMIT)
       return showError(error, 'Un ZIP est limité à 4 Go. Pour de plus gros volumes, envoyez les fichiers un par un, sans les zipper (jusqu’à 50 Go chacun).');
 
-    const password = pw.value;
+    const aiAccess = aiBox.checked;
+    const password = aiAccess ? '' : pw.value;
     if (password && password.length < 8) return showError(error, 'Mot de passe trop court (8 caractères minimum).');
 
     const abort = new AbortController();
@@ -232,6 +246,7 @@
           v: 1,
           expiresIn: Number($('#send-expiry').value),
           maxDownloads: Number($('#send-downloads').value),
+          aiAccess,
           hkdfSalt: C.b64urlEncode(hkdfSalt),
           hasPassword: !!password,
           pwSalt: pwSalt && C.b64urlEncode(pwSalt),
@@ -310,9 +325,13 @@
         body: JSON.stringify({ chunkCount: index, encMeta: C.b64urlEncode(await C.encryptMeta(keys.metaKey, meta)) }),
       });
 
-      const link = `${location.origin}/t/${created.id}#${C.b64urlEncode(secret)}`;
-      remember({ id: created.id, ownerToken: created.ownerToken, name, size: plainBytes, expiresAt: done.expiresAt, maxDownloads: done.maxDownloads, password: !!password });
-      showResult(link, { name, size: plainBytes, expiresAt: done.expiresAt, maxDownloads: done.maxDownloads, password: !!password });
+      // Lien IA : clé dans le chemin (les IA ne reçoivent pas le fragment et n'exécutent pas de JavaScript).
+      const link = aiAccess
+        ? `${location.origin}/ia/${created.id}/${C.b64urlEncode(secret)}`
+        : `${location.origin}/t/${created.id}#${C.b64urlEncode(secret)}`;
+      const info = { name, size: plainBytes, expiresAt: done.expiresAt, maxDownloads: done.maxDownloads, password: !!password, ai: aiAccess };
+      remember({ id: created.id, ownerToken: created.ownerToken, ...info });
+      showResult(link, info);
     } catch (e) {
       if (running?.id) cleanupRemote(running.id, running.ownerToken);
       progress.hidden = true;
@@ -343,7 +362,8 @@
     $('#send-result-pw').textContent = info.password ? 'ET le mot de passe peut télécharger le fichier — envoyez le mot de passe par un autre canal' : 'peut télécharger le fichier';
     $('#send-result-info').textContent =
       `${info.name} · ${formatBytes(info.size)} · expire le ${formatDate(info.expiresAt)} · ` +
-      `${info.maxDownloads === 1 ? 'un seul téléchargement' : `${info.maxDownloads} téléchargements max.`}`;
+      `${info.maxDownloads === 0 ? 'téléchargements illimités' : info.maxDownloads === 1 ? 'un seul téléchargement' : `${info.maxDownloads} téléchargements max.`}`;
+    $('#send-result-ai').hidden = !info.ai;
     renderMine();
   }
 
@@ -364,7 +384,8 @@
   $('#send-again').addEventListener('click', () => {
     files = [];
     pw.value = '';
-    updateMeter();
+    aiBox.checked = false;
+    updateAi();
     $('#send-link').value = '';
     result.hidden = true;
     card.hidden = false;
@@ -404,7 +425,7 @@
         const li = el(
           'li',
           {},
-          el('div', { class: 'info' }, el('strong', {}, t.name), el('span', { class: 'muted small' }, `${formatBytes(t.size)} · expire le ${formatDate(t.expiresAt)}${t.password ? ' · 🔑' : ''}`)),
+          el('div', { class: 'info' }, el('strong', {}, t.name), el('span', { class: 'muted small' }, `${formatBytes(t.size)} · expire le ${formatDate(t.expiresAt)}${t.password ? ' · 🔑' : ''}${t.ai ? ' · 🤖 lisible par une IA' : ''}`)),
           status,
           el(
             'button',
@@ -421,7 +442,7 @@
           )
         );
         apiJson(`/api/transfers/${t.id}/status`, { headers: { Authorization: `Bearer ${t.ownerToken}` } })
-          .then((s) => (status.textContent = `${s.downloads} / ${s.maxDownloads} téléchargement(s)`))
+          .then((s) => (status.textContent = s.maxDownloads ? `${s.downloads} / ${s.maxDownloads} téléchargement(s)` : `${s.downloads} ouverture(s)`))
           .catch(() => {
             status.textContent = 'expiré ou supprimé';
             li.classList.add('gone');

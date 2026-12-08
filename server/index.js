@@ -10,6 +10,7 @@ const { TransferStore } = require('./transfers/store');
 const convertRouter = require('./routes/convert');
 const transfersRouter = require('./routes/transfers');
 const toolsRouter = require('./routes/tools');
+const aiRouter = require('./routes/ai');
 
 async function createApp({ store } = {}) {
   await fsp.mkdir(config.tmpDir, { recursive: true, mode: 0o700 });
@@ -38,6 +39,8 @@ async function createApp({ store } = {}) {
     res.sendFile(path.join(__dirname, '..', 'node_modules', 'fflate', 'umd', 'index.js'), { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } })
   );
   // Page de réception : /t/<id>#<clé>  (la clé, dans le fragment, n'est jamais envoyée au serveur).
+  // Lien lisible par une IA (option de l'expéditeur) : /ia/<id>/<clé>, déchiffré par le serveur.
+  app.use('/ia', aiRouter(store));
   app.get('/t/:id', (req, res) => res.sendFile(path.join(pub, 'receive.html'), { headers: { 'Cache-Control': 'no-store' } }));
   // Le service worker de téléchargement doit pouvoir contrôler tout le site.
   app.get('/sw.js', (req, res) => res.sendFile(path.join(pub, 'sw.js'), { headers: { 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' } }));

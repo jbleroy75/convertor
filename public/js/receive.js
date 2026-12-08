@@ -96,7 +96,7 @@
     document.title = `${meta.name} — Convertor`;
     $('#file-info').textContent =
       `${formatBytes(meta.size)} · disponible jusqu’au ${formatDate(opened.expiresAt)} · ` +
-      `${opened.downloadsLeft} téléchargement(s) restant(s)`;
+      (opened.downloadsLeft == null ? 'téléchargements illimités' : `${opened.downloadsLeft} téléchargement(s) restant(s)`);
     if (meta.zipped && meta.files?.length) {
       $('#file-list-box').hidden = false;
       setChildren(
@@ -121,7 +121,7 @@
       const { ticket, downloadsLeft } = await apiJson(`/api/transfers/${encodeURIComponent(id)}/claim`, { method: 'POST', headers: authHeaders() });
       const reg = await swReady;
       const job = { transferId: id, ticket, chunkCount: opened.chunkCount, size: meta.size, filename: meta.name, fileKey: keys.fileKey };
-      const destroyed = downloadsLeft ? '' : ' Ce lien est maintenant détruit.';
+      const destroyed = downloadsLeft !== 0 ? '' : ' Ce lien est maintenant détruit.';
       let streamed = false;
       if (reg?.active) {
         try {

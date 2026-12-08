@@ -7,6 +7,9 @@ const config = require('../config');
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 
+/** Plus aucun téléchargement possible (maxDownloads = 0 : illimité, réservé aux liens « IA »). */
+const isExhausted = (t) => t.maxDownloads > 0 && t.downloads >= t.maxDownloads;
+
 /**
  * Stockage des transferts sur disque :
  *   <dataDir>/transfers/<id>/meta.json
@@ -107,10 +110,10 @@ class TransferStore {
       for (const [k, tk] of Object.entries(t.tickets)) if (tk.expiresAt <= now) delete t.tickets[k];
       const expired = t.complete && t.expiresAt <= now;
       const abandoned = !t.complete && now - t.createdAt > config.transfer.incompleteTtlMs;
-      const exhausted = t.complete && t.downloads >= t.maxDownloads && !Object.keys(t.tickets).length;
+      const exhausted = t.complete && isExhausted(t) && !Object.keys(t.tickets).length;
       if (expired || abandoned || exhausted) await this.destroy(t.id);
     }
   }
 }
 
-module.exports = { TransferStore, ID_RE };
+module.exports = { TransferStore, ID_RE, isExhausted };

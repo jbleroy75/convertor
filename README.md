@@ -39,6 +39,7 @@ Destiné à `https://convertor.jbleroy.fr`.
 - **Expiration** (1 h → 30 j) et **nombre de téléchargements limité** (autodestruction possible dès le 1er)
 - **Gros fichiers** : jusqu'à 50 Go (réglable), envoi en parallèle avec reprise automatique, téléchargement déchiffré **en flux** via un service worker (aucune limite mémoire)
 - Plusieurs fichiers ou un dossier → ZIP créé à la volée dans le navigateur (limite 4 Go pour un ZIP ; un fichier seul n'a pas cette limite)
+- **Lien lisible par une IA** (option, désactivée par défaut) : lien `/ia/<id>/<clé>` qu'un assistant IA (ChatGPT, Claude, Gemini…) peut ouvrir sans JavaScript. Fichier seul → servi directement (PDF, image, texte…) ; ZIP → page listant les fichiers, chacun extrait à la volée. Le serveur déchiffre au moment de la lecture (ce n'est plus du bout en bout pour cet envoi, rien n'est écrit en clair), pas de mot de passe, ouvertures illimitées jusqu'à l'expiration ; HTML/SVG/code servis en texte brut
 - « Mes envois » : suivi des téléchargements et suppression à tout moment (stocké dans le navigateur, sans la clé)
 - CSP stricte, aucun script tiers, aucun cookie, aucun traceur, pas de journal d'accès
 

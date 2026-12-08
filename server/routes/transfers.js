@@ -5,6 +5,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const config = require('../config');
 const { rateLimit, sha256, safeEqual, randomId, b64 } = require('../security');
+const { isExhausted } = require('../transfers/store');
 
 const T = config.transfer;
 // Taille max d'un bloc chiffré : bloc clair + tag GCM (16 o).
@@ -66,10 +67,14 @@ function transfersRouter(store) {
       const hkdfSalt = b64(b.hkdfSalt, 16);
       const authHash = b64(b.authHash, 32);
       const hasPassword = b.hasPassword === true;
+      // Lien lisible par une IA : la clé est dans le chemin, le serveur déchiffre à la demande.
+      // Pas de mot de passe (le lien suffit) ni de limite de téléchargements (une IA relit souvent le lien).
+      const aiAccess = b.aiAccess === true;
       const pwSalt = hasPassword ? b64(b.pwSalt, 16) : null;
       const pwIter = hasPassword ? Number(b.pwIter) : 0;
       if (b.v !== 1 || !T.expiryChoices.includes(expiresIn) || !T.maxDownloadsChoices.includes(maxDownloads) || !hkdfSalt || !authHash)
         return res.status(400).json({ error: 'Paramètres invalides' });
+      if (aiAccess && hasPassword) return res.status(400).json({ error: 'Un lien lisible par une IA ne peut pas avoir de mot de passe' });
       if (hasPassword && (!pwSalt || !Number.isInteger(pwIter) || pwIter < 100_000 || pwIter > 10_000_000))
         return res.status(400).json({ error: 'Paramètres de mot de passe invalides' });
       if (store.usedBytes() >= T.maxStorageBytes) return res.status(507).json({ error: 'Stockage du serveur plein, réessayez plus tard.' });
@@ -81,8 +86,9 @@ function transfersRouter(store) {
         createdAt: Date.now(),
         expiresIn,
         expiresAt: 0,
-        maxDownloads,
+        maxDownloads: aiAccess ? 0 : maxDownloads,
         downloads: 0,
+        aiAccess,
         hkdfSalt: hkdfSalt.toString('base64url'),
         hasPassword,
         pwSalt: pwSalt ? pwSalt.toString('base64url') : null,
@@ -200,34 +206,34 @@ function transfersRouter(store) {
 
   router.get('/:id/params', readLimit, (req, res) => {
     const t = store.getAvailable(req.params.id);
-    if (!t || t.downloads >= t.maxDownloads) return notFound(res);
+    if (!t || isExhausted(t)) return notFound(res);
     res.set('Cache-Control', 'no-store');
     res.json({ v: t.v, hasPassword: t.hasPassword, pwSalt: t.pwSalt, pwIter: t.pwIter, hkdfSalt: t.hkdfSalt });
   });
 
   router.post('/:id/open', readLimit, requireReader, (req, res) => {
     const t = req.transfer;
-    if (t.downloads >= t.maxDownloads) return notFound(res);
+    if (isExhausted(t)) return notFound(res);
     res.set('Cache-Control', 'no-store');
     res.json({
       encMeta: t.encMeta,
       chunkCount: t.chunkCount,
       storedBytes: t.storedBytes,
       expiresAt: t.expiresAt,
-      downloadsLeft: t.maxDownloads - t.downloads,
+      downloadsLeft: t.maxDownloads ? t.maxDownloads - t.downloads : null,
     });
   });
 
   router.post('/:id/claim', readLimit, requireReader, async (req, res, next) => {
     try {
       const t = req.transfer;
-      if (t.downloads >= t.maxDownloads) return notFound(res);
+      if (isExhausted(t)) return notFound(res);
       t.downloads++;
       const ticket = randomId(24);
       t.tickets[ticket] = { expiresAt: Date.now() + T.ticketTtlMs };
       await store.save(t);
       res.set('Cache-Control', 'no-store');
-      res.json({ ticket, downloadsLeft: t.maxDownloads - t.downloads });
+      res.json({ ticket, downloadsLeft: t.maxDownloads ? t.maxDownloads - t.downloads : null });
     } catch (e) {
       next(e);
     }
@@ -249,7 +255,7 @@ function transfersRouter(store) {
       // Dernier bloc servi : ce téléchargement est terminé.
       if (index === t.chunkCount - 1) {
         delete t.tickets[ticket];
-        if (t.downloads >= t.maxDownloads && !Object.keys(t.tickets).length) store.destroy(t.id).catch(() => {});
+        if (isExhausted(t) && !Object.keys(t.tickets).length) store.destroy(t.id).catch(() => {});
       }
     });
     stream.pipe(res);
