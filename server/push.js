@@ -16,6 +16,10 @@ const path = require('path');
 const webpush = require('web-push');
 const config = require('./config');
 
+// Envoi effectif, remplaçable par les tests : web-push ≥ 4 est un module ESM, et `require('web-push')` renvoie un
+// espace de noms en lecture seule (ses fonctions ne peuvent plus être remplacées directement).
+const transport = { sendNotification: (...args) => webpush.sendNotification(...args) };
+
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
 
 function cleanSubscription(sub) {
@@ -88,7 +92,7 @@ class Push {
     const body = JSON.stringify(payload);
     Promise.all(
       record.push.map((sub) =>
-        webpush.sendNotification(sub, body, { TTL: 24 * 3600, urgency: 'normal', timeout: 10_000 }).then(
+        transport.sendNotification(sub, body, { TTL: 24 * 3600, urgency: 'normal', timeout: 10_000 }).then(
           () => null,
           (err) => {
             if (err.statusCode === 404 || err.statusCode === 410) return sub.endpoint; // abonnement mort
@@ -108,4 +112,4 @@ class Push {
   }
 }
 
-module.exports = { Push, cleanSubscription };
+module.exports = { Push, cleanSubscription, transport };
