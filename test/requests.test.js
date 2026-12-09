@@ -3,13 +3,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
-const webpush = require('web-push');
+const { transport } = require('../server/push');
 const C = require('../public/js/crypto.js');
 const { startServer } = require('./helpers');
 
 // Les notifications partent vers les services de push des navigateurs : interceptées ici.
 const sent = [];
-webpush.sendNotification = async (sub, body) => {
+transport.sendNotification = async (sub, body) => {
   sent.push({ endpoint: sub.endpoint, body: JSON.parse(body) });
   return { statusCode: 201 };
 };
