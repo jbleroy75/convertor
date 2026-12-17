@@ -512,3 +512,11 @@ input.switch:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
 
 /* Les décors du hero dépassent à droite : aucun défilement horizontal, même programmatique (focus). */
 html, body { overflow-x: hidden; overflow-x: clip; }
+
+/* Bandeau défilant (message pour Elisabetta). Deux moitiés identiques : la boucle est sans à-coup. */
+.love-banner { overflow: hidden; background: linear-gradient(90deg, #ffe4ee, #fff0f5, #ffe4ee); border-bottom: 1px solid #f9c6d8; color: #b0124f; font-weight: 600; font-size: 1.05rem; }
+.love-track { display: flex; width: max-content; animation: love-scroll 28s linear infinite; }
+.love-track span { padding: 10px 2.5rem; white-space: nowrap; }
+.love-banner:hover .love-track { animation-play-state: paused; }
+@keyframes love-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .love-track { animation-duration: 90s; } }
