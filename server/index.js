@@ -14,6 +14,8 @@ const aiRouter = require('./routes/ai');
 const requestsRouter = require('./routes/requests');
 const { RequestStore } = require('./requests/store');
 const { Push } = require('./push');
+const ocrRouter = require('./routes/ocr');
+const { credits } = require('./ocr/credits');
 
 async function createApp({ store, requests, push } = {}) {
   await fsp.mkdir(config.tmpDir, { recursive: true, mode: 0o700 });
@@ -23,6 +25,7 @@ async function createApp({ store, requests, push } = {}) {
   await requests.init(store);
   push ??= new Push();
   await push.init();
+  await credits.init();
 
   const app = express();
   app.disable('x-powered-by');
@@ -42,6 +45,7 @@ async function createApp({ store, requests, push } = {}) {
   app.use('/api/requests', requestsRouter(requests, push));
   app.get('/api/push/key', (req, res) => (push.publicKey ? res.json({ publicKey: push.publicKey }) : res.status(404).json({ error: 'Notifications désactivées' })));
   app.use('/api/tools', toolsRouter);
+  app.use('/api/ocr', ocrRouter);
   app.use('/api', (req, res) => res.status(404).json({ error: 'Introuvable' }));
 
   app.get('/vendor/fflate.js', (req, res) =>

@@ -4,6 +4,7 @@ const express = require('express');
 const { rateLimit } = require('../security');
 const { extOf } = require('../convert');
 const { runTool, toolList, ToolError } = require('../tools');
+const { credits } = require('../ocr/credits');
 const { displayBase, uniqueName, makeJobDir, receiveFiles, sendResult, sendZip } = require('./jobs');
 
 const router = express.Router();
@@ -14,6 +15,7 @@ const ZIP_NAMES = {
   'pdf-extract': 'pages-extraites',
   'image-resize': 'redimensionne',
   'image-enhance': 'ameliore',
+  ocr: 'texte',
   'image-rotate': 'pivote',
   'media-trim': 'extraits',
   'pdf-watermark': 'filigrane',
@@ -85,6 +87,13 @@ router.post(
       // Amélioration : dimensions avant / après, lues par l'interface.
       if (id === 'image-enhance') {
         res.set('X-Convertor-Info', encodeURIComponent(JSON.stringify({ sizes: outputs.map((o) => ({ name: o.name, before: o.before, after: o.after })) })));
+      }
+
+      // OCR : pages lues et, en mode IA, crédit restant.
+      if (id === 'ocr') {
+        const info = { pages: outputs.reduce((n, o) => n + (o.pages || 0), 0) };
+        if (options.engine === 'ia') info.remaining = credits.balance(options.credits).remaining;
+        res.set('X-Convertor-Info', encodeURIComponent(JSON.stringify({ ocr: info })));
       }
 
       const zipName = files.length === 1 && outputs.length > 1 ? `${files[0].base}-${ZIP_NAMES[id] || id}.zip` : `convertor-${ZIP_NAMES[id] || id}.zip`;

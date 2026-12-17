@@ -46,6 +46,15 @@
         { name: 'color', label: 'Couleur', type: 'select', options: [['gray', 'Gris'], ['red', 'Rouge'], ['blue', 'Bleu'], ['black', 'Noir']] },
       ],
     },
+    {
+      id: 'ocr',
+      icon: 'txt',
+      title: 'Lire le texte (OCR)',
+      desc: 'Le texte d’un scan, d’une photo ou d’un PDF',
+      verb: 'Lire le texte',
+      working: 'Lecture du texte en cours…',
+      fields: [{ name: 'ocr', type: 'ocr' }],
+    },
     { id: 'images-to-pdf', icon: 'jpg', title: 'Images → PDF', desc: 'Réunir des photos dans un seul PDF', verb: 'Créer le PDF', reorder: true },
     {
       id: 'image-enhance',
@@ -105,6 +114,15 @@
   let zipForced = false;
   let toolId = location.hash === '#zip' ? 'zip' : null;
   const toolValues = {};
+  const OCR = window.OCR;
+  // Retour de la page de paiement : on rouvre l'OCR en mode IA.
+  if (OCR?.fromPayment) {
+    toolId = 'ocr';
+    toolValues.ocr = { engine: 'ia' };
+  }
+  OCR?.onChange(() => {
+    if (mode === 'tools' && toolId === 'ocr') render();
+  });
 
   const list = $('#convert-files');
   const bar = $('#convert-options');
@@ -347,7 +365,75 @@
     setChildren(form, tool.fields.map((f) => field(f, values)));
   }
 
+  function ocrField(values) {
+    const st = OCR.state;
+    values.engine ??= 'standard';
+    if (values.engine === 'ia' && !st.offer.enabled) values.engine = 'standard';
+    const ia = values.engine === 'ia';
+    const outputs = ia
+      ? [['md', 'Markdown (.md) : titres et tableaux conservés'], ['txt', 'Texte brut (.txt)']]
+      : [['txt', 'Texte (.txt)'], ['pdf', 'PDF avec texte sélectionnable et cherchable']];
+    if (!outputs.some(([v]) => v === values.output)) values.output = outputs[0][0];
+    const engine = (id, title, sub) =>
+      el(
+        'button',
+        { type: 'button', role: 'radio', 'aria-checked': String(values.engine === id), onclick: () => ((values.engine = id), (values.output = undefined), render()) },
+        el('b', {}, title),
+        el('span', {}, sub)
+      );
+    const output = el('select', { onchange: (e) => (values.output = e.target.value) }, ...outputs.map(([v, l]) => el('option', { value: v }, l)));
+    output.value = values.output;
+    const parts = [
+      el(
+        'div',
+        { class: 'levels engines', role: 'radiogroup', 'aria-label': 'Moteur de lecture' },
+        engine('standard', 'Standard', 'Gratuit, lu sur notre serveur'),
+        st.offer.enabled ? engine('ia', 'IA Qwen', 'Tableaux, écriture manuscrite, mise en page') : null
+      ),
+      el('label', {}, 'Résultat', output),
+    ];
+    if (ia) {
+      parts.push(
+        el(
+          'div',
+          { class: 'ocr-credits' },
+          el('p', { class: 'balance' }, el('b', {}, `${st.remaining.toLocaleString('fr-FR')} page${st.remaining > 1 ? 's' : ''}`), ' de crédit OCR IA dans ce navigateur'),
+          st.message ? el('p', { class: 'ok small' }, st.message) : null,
+          el(
+            'div',
+            { class: 'packs' },
+            ...st.offer.packs.map((p) =>
+              el(
+                'button',
+                {
+                  type: 'button',
+                  class: 'pack',
+                  onclick: (e) => {
+                    e.currentTarget.disabled = true;
+                    OCR.buy(p.id).catch((err) => (showError(error, err.message), render()));
+                  },
+                },
+                el('b', {}, `${p.pages} pages`),
+                el('span', {}, p.price)
+              )
+            )
+          ),
+          el(
+            'p',
+            { class: 'muted small' },
+            'Paiement sécurisé par Stripe : Apple Pay, Google Pay ou carte bancaire, sans compte. Une page = une image ou une page de PDF ; crédit sans date limite, non débité si la lecture échoue. ',
+            'Les pages sont envoyées à Alibaba Cloud (modèle Qwen-VL-OCR) pour être lues ; rien n’est conservé sur notre serveur.'
+          )
+        )
+      );
+    } else {
+      parts.push(el('p', { class: 'muted small' }, 'Images (JPG, PNG, HEIC…) et PDF scannés, en français et en anglais. Le « PDF cherchable » garde l’aspect du document et rend son texte sélectionnable.'));
+    }
+    return el('div', { class: 'ocr-form' }, ...parts);
+  }
+
   function field(f, values) {
+    if (f.type === 'ocr') return ocrField(values);
     if (f.type === 'resize') {
       values.by ??= 'percent';
       values.value ??= '50';
@@ -381,6 +467,11 @@
 
   function toolOptions(tool) {
     const v = toolValues[tool.id] || {};
+    if (tool.id === 'ocr') {
+      const engine = v.engine || 'standard';
+      if (engine === 'ia' && !OCR.state.remaining) throw new Error('Achetez d’abord un paquet de pages pour l’OCR IA (Apple Pay, Google Pay ou carte).');
+      return { engine, output: v.output, ...(engine === 'ia' ? { credits: OCR.tokens() } : {}) };
+    }
     if (tool.id === 'image-resize') {
       const n = Number(v.value);
       if (!Number.isInteger(n) || n < 1) throw new Error('Indiquez une valeur entière positive.');
@@ -464,11 +555,14 @@
           ? savingText(stats)
           : info?.pdfs
             ? `filigrane ajouté à ${info.pdfs} PDF (${formatBytes(xhr.response.size)})`
-            : info?.sizes?.length
+            : info?.ocr
+              ? `${info.ocr.pages} page${info.ocr.pages > 1 ? 's' : ''} lue${info.ocr.pages > 1 ? 's' : ''}${Number.isFinite(info.ocr.remaining) ? ` · crédit restant : ${info.ocr.remaining} page${info.ocr.remaining > 1 ? 's' : ''}` : ''}`
+              : info?.sizes?.length
               ? `${info.sizes.length === 1 ? `${info.sizes[0].before} → ${info.sizes[0].after} px` : `${info.sizes.length} images améliorées`} (${formatBytes(xhr.response.size)})`
               : null;
         setProgress(progress, 1, detail ? `✅ Terminé : ${name} — ${detail}` : `✅ Terminé : ${name} (${formatBytes(xhr.response.size)})`);
         if (stats) showSavings(stats);
+        if (Number.isFinite(info?.ocr?.remaining)) OCR.setRemaining(info.ocr.remaining);
         if (info?.notices?.length) showError(error, `⚠️ ${info.notices.join('\n')}`);
         return;
       }
