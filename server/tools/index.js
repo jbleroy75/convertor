@@ -12,6 +12,9 @@ const config = require('../config');
 const { run, slots } = require('../convert/run');
 const { cleanText, LAYOUTS, COLORS } = require('./watermark');
 const upscale = require('./upscale');
+const ocr = require('../ocr');
+const { credits, CreditError } = require('../ocr/credits');
+const payments = require('../ocr/payments');
 const { IMG_IN, AUDIO_IN, VIDEO_IN, AUDIO_OUT, MAGICK_CODER, FFMPEG_DEMUXERS, FFMPEG_OUT, extOf } = require('../convert');
 
 class ToolError extends Error {}
@@ -280,6 +283,37 @@ const TOOLS = {
       }
       const suffix = opts.scale === 1 ? 'ameliore' : `x${opts.scale}`;
       return [{ path: out, name: `${base}-${suffix}.${outExt}`, before: `${r.width}×${r.height}`, after: `${r.outWidth}×${r.outHeight}` }];
+    },
+  },
+
+  ocr: {
+    accepts: [...IMG_IN.filter((e) => !['ico', 'psd'].includes(e)), 'pdf'],
+    mode: 'each',
+    options: (o) => {
+      const engine = oneOf(o.engine, ['standard', 'ia'], 'standard');
+      const output = oneOf(o.output, engine === 'ia' ? ['md', 'txt'] : ['txt', 'pdf'], engine === 'ia' ? 'md' : 'txt');
+      if (engine === 'ia' && !payments.enabled()) throw new ToolError('L’OCR IA n’est pas encore disponible : utilisez l’OCR standard');
+      const tokens = Array.isArray(o.credits) ? o.credits.filter((t) => typeof t === 'string' && t.length < 300).slice(0, 50) : [];
+      return { engine, output, tokens };
+    },
+    async run({ file, ext, base, dir, opts }) {
+      const source = magickIn(file, ext);
+      let r;
+      try {
+        r =
+          opts.engine === 'ia'
+            ? await ocr.ai({ file, source, ext, dir, output: opts.output, pay: (n) => credits.reserve(opts.tokens, n), refund: (taken) => credits.refund(taken) })
+            : await ocr.standard({ file, source, ext, dir, output: opts.output });
+      } catch (e) {
+        if (e instanceof ocr.OcrError || e instanceof CreditError) throw new ToolError(e.message);
+        if (e instanceof ocr.ServiceError) {
+          console.warn(`[tool:ocr] ${e.message}`);
+          throw new ToolError('le service d’OCR IA n’a pas répondu ; vos pages n’ont pas été décomptées, réessayez dans un instant');
+        }
+        throw e;
+      }
+      const name = r.ext === 'pdf' ? `${base}-ocr.pdf` : `${base}.${r.ext}`;
+      return [{ path: r.path, name, pages: r.pages }];
     },
   },
 

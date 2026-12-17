@@ -26,6 +26,7 @@ Destiné à `https://convertor.jbleroy.fr`.
 ### Outils
 - **PDF** : fusionner (ordre réglable), extraire des pages (`1-3, 5, 8-`), découper en une page par fichier
 - **Filigrane PDF** : un texte (diagonale, mosaïque ou pied de page ; opacité et couleur réglables) sur chaque page d'un ou plusieurs PDF, **ou de tous les PDF d'un ZIP** (sous-dossiers et ZIP imbriqués compris, autres fichiers recopiés tels quels ; un PDF protégé ou abîmé n'est jamais rendu sans filigrane, il est listé dans `FILIGRANE-ERREURS.txt`)
+- **Lire le texte (OCR)** : images et PDF scannés → texte, ou **PDF cherchable** (texte sélectionnable, même aspect). Moteur **standard** gratuit (Tesseract, sur le serveur, français + anglais) ou **IA Qwen** (Qwen-VL-OCR d'Alibaba Cloud : tableaux en Markdown, écriture manuscrite, mise en page), payé par paquets de pages via **Stripe Checkout (Apple Pay, Google Pay, carte)**, sans compte : le jeton d'achat est gardé dans le navigateur, les pages non lues ne sont pas décomptées
 - **Améliorer une image (IA)** : agrandir ×2, ×3, ×4 ou garder la taille, en reconstituant les contours et en retirant flou, bruit et blocs JPEG. Réseau Real-ESRGAN « general x4v3 » (BSD-3, `models/`) exécuté **sur le serveur** par ONNX Runtime (aucun service externe) ; deux niveaux de débruitage ; transparence conservée ; jusqu'à 4 Mpx en entrée (~15 s par Mpx)
 - **Images** : réunir en un seul PDF, redimensionner (%, largeur ou hauteur), faire pivoter
 - **Vidéo / audio** : couper un extrait (début / fin)
@@ -113,6 +114,12 @@ Le `docker-compose.yml` (avec Caddy) reste disponible pour héberger le site sur
 | `UPSCALE_THREADS` | nb CPU − 1 (max 4) | Fils de calcul de l'amélioration d'image (une à la fois) |
 | `UPSCALE_MAX_INPUT_MPX` | `4` | Taille max d'une image à améliorer (mégapixels) |
 | `UPSCALE_MAX_OUTPUT_MPX` | `64` | Taille max du résultat (mégapixels) |
+| `QWEN_API_KEY` | — | Clé Alibaba Cloud Model Studio (OCR IA). Sans elle, ou sans `STRIPE_SECRET_KEY`, l'OCR IA est masqué |
+| `QWEN_BASE_URL` | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | Point d'accès compatible OpenAI de la région de la clé |
+| `QWEN_OCR_MODEL` | `qwen-vl-ocr` | Modèle d'OCR |
+| `STRIPE_SECRET_KEY` | — | Clé secrète Stripe (paiement des paquets ; Apple Pay s'active dans Stripe → Moyens de paiement) |
+| `OCR_PACKS` | `100:199,500:599` | Paquets « pages:prix en centimes » |
+| `OCR_MAX_PAGES` | `100` | Pages max par PDF à lire |
 | `APP_MEM_LIMIT` | `4g` | Mémoire max du conteneur |
 
 ## Développement
@@ -135,6 +142,8 @@ server/
   tools/index.js        compression et outils PDF / images / médias (options validées)
   tools/upscale.js      amélioration d'image : Real-ESRGAN (ONNX Runtime), par tuiles
   routes/tools.js       GET /api/tools, POST /api/tools/:id
+  ocr/                  OCR standard (Tesseract) et IA (Qwen-VL-OCR), crédits et paiement Stripe
+  routes/ocr.js         offre, paiement, retour de paiement, solde des crédits OCR IA
 models/                 poids Real-ESRGAN exportés en ONNX (débruitage léger / fort) + licence
   routes/transfers.js   API de transfert (le serveur ne manipule que des blocs chiffrés)
   transfers/store.js    stockage disque + nettoyage

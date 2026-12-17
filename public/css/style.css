@@ -520,3 +520,16 @@ html, body { overflow-x: hidden; overflow-x: clip; }
 .love-banner:hover .love-track { animation-play-state: paused; }
 @keyframes love-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .love-track { animation-duration: 90s; } }
+
+/* OCR : moteur, crédits IA et paquets de pages */
+.ocr-form { display: grid; gap: 14px; }
+.levels.engines { grid-template-columns: repeat(2, 1fr); }
+.ocr-credits { border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--tint); display: grid; gap: 10px; }
+.ocr-credits .balance { margin: 0; }
+.ocr-credits .ok { margin: 0; color: var(--ok); }
+.packs { display: flex; flex-wrap: wrap; gap: 10px; }
+.pack { display: inline-flex; align-items: baseline; gap: 10px; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--dark); background: var(--dark); color: #fff; font: inherit; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, background .15s ease; }
+.pack span { opacity: .8; }
+.pack:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -10px rgba(11, 18, 32, .6); }
+.pack:disabled { opacity: .6; cursor: progress; transform: none; }
+@media (max-width: 640px) { .levels.engines { grid-template-columns: 1fr; } }

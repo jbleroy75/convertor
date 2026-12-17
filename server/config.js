@@ -74,6 +74,23 @@ module.exports = {
     maxOutputPixels: num('UPSCALE_MAX_OUTPUT_MPX', 64) * 1e6,
   },
 
+  ocr: {
+    // OCR standard (Tesseract) : gratuit, sur le serveur.
+    langs: process.env.OCR_LANGS || 'fra+eng',
+    maxPages: num('OCR_MAX_PAGES', 100),
+    // OCR IA : Qwen-VL-OCR (Alibaba Cloud Model Studio, API compatible OpenAI), payé par paquets de pages.
+    // Actif seulement si QWEN_API_KEY et STRIPE_SECRET_KEY sont définies.
+    qwenKey: process.env.QWEN_API_KEY || '',
+    qwenBase: (process.env.QWEN_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1').replace(/\/$/, ''),
+    qwenModel: process.env.QWEN_OCR_MODEL || 'qwen-vl-ocr',
+    maxSide: num('OCR_AI_MAX_SIDE', 2400),
+    parallel: num('OCR_AI_PARALLEL', 4),
+    stripeKey: process.env.STRIPE_SECRET_KEY || '',
+    stripeApi: (process.env.STRIPE_API_BASE || 'https://api.stripe.com').replace(/\/$/, ''),
+    // Paquets « pages:prix en centimes », séparés par des virgules.
+    packs: process.env.OCR_PACKS || '100:199,500:599',
+  },
+
   ai: {
     // Texte extrait (PDF, OCR, documents) affiché sur la page lue par l'IA.
     maxExtractBytes: num('AI_EXTRACT_MAX_MB', 200) * MiB,
