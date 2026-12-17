@@ -22,9 +22,15 @@ COPY deploy/imagemagick-policy.xml /etc/ImageMagick-6/policy.xml
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# ONNX Runtime (amélioration d'image) : version CPU seule ; on retire les bibliothèques CUDA/TensorRT
+# et celles des autres systèmes (≈ 500 Mo inutiles).
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+RUN npm ci --omit=dev && npm cache clean --force \
+ && ort=node_modules/onnxruntime-node/bin/napi-v6 \
+ && rm -rf "$ort/darwin" "$ort/win32" "$ort"/linux/arm64 "$ort"/linux/x64/libonnxruntime_providers_cuda.so "$ort"/linux/x64/libonnxruntime_providers_tensorrt.so
 COPY server ./server
 COPY public ./public
+COPY models ./models
 
 RUN mkdir -p /data /tmp/convertor && chown node:node /data /tmp/convertor
 USER node

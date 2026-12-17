@@ -163,6 +163,33 @@ test('redimensionner et pivoter', needs('convert', 'identify'), async () => {
   assert.equal(none.res.status, 422);
 });
 
+test('améliorer une image (IA) : ×2, même taille, transparence, limites', { timeout: 120_000, ...needs('convert', 'identify') }, async () => {
+  sh('convert', ['-size', '120x80', 'xc:none', '-fill', 'red', '-draw', 'circle 60,40 60,10', 'alpha.png']);
+  const x2 = await tool('image-enhance', ['small.png'], { scale: 2 });
+  assert.equal(x2.res.status, 200);
+  assert.match(x2.res.headers.get('content-disposition'), /small-x2\.png/);
+  assert.deepEqual(imgSize(x2.out), [800, 600]);
+  const info = JSON.parse(decodeURIComponent(x2.res.headers.get('x-convertor-info')));
+  assert.deepEqual(info.sizes[0], { name: 'small-x2.png', before: '400×300', after: '800×600' });
+
+  const same = await tool('image-enhance', ['alpha.png'], { scale: 1, denoise: 'fort' });
+  assert.equal(same.res.status, 200);
+  assert.deepEqual(imgSize(same.out), [120, 80]);
+  // La transparence est conservée : coin transparent, centre opaque.
+  const alphaAt = (x, y) => Number(sh('convert', [same.out, '-format', `%[fx:p{${x},${y}}.a]`, 'info:']));
+  assert.equal(alphaAt(2, 2), 0);
+  assert.equal(alphaAt(60, 40), 1);
+
+  const jpg = await tool('image-enhance', ['alpha.png'], { scale: 2, format: 'jpg' });
+  assert.match(jpg.res.headers.get('content-disposition'), /alpha-x2\.jpg/);
+  assert.deepEqual(imgSize(jpg.out), [240, 160]);
+
+  const tooBig = await tool('image-enhance', ['photo.jpg'], { scale: 4 });
+  assert.equal(tooBig.res.status, 422);
+  assert.match(JSON.parse(tooBig.buf).error, /trop grande/);
+  assert.equal((await tool('image-enhance', ['small.png'], { scale: 5 })).res.status, 422);
+});
+
 test('couper une vidéo et un audio', { timeout: 60_000, ...needs('ffmpeg', 'ffprobe') }, async () => {
   const v = await tool('media-trim', ['clip.mp4'], { start: '0:01', end: '2' });
   assert.equal(v.res.status, 200);

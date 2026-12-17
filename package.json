@@ -21,6 +21,7 @@
     "express": "^5.3.0",
     "fflate": "^0.8.4",
     "multer": "^2.5.0",
+    "onnxruntime-node": "^1.31.1",
     "pdf-lib": "^1.17.1",
     "web-push": "^4.0.0",
     "yaml": "^2.9.1"

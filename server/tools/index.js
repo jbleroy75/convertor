@@ -11,6 +11,7 @@ const { Worker } = require('worker_threads');
 const config = require('../config');
 const { run, slots } = require('../convert/run');
 const { cleanText, LAYOUTS, COLORS } = require('./watermark');
+const upscale = require('./upscale');
 const { IMG_IN, AUDIO_IN, VIDEO_IN, AUDIO_OUT, MAGICK_CODER, FFMPEG_DEMUXERS, FFMPEG_OUT, extOf } = require('../convert');
 
 class ToolError extends Error {}
@@ -249,6 +250,36 @@ const TOOLS = {
       const frame = outExt === 'gif' ? '' : '[0]';
       await run('convert', [magickIn(file, ext, frame), '-auto-orient', '-resize', geometry, ...(outExt === 'jpg' ? ['-quality', '90'] : []), `${coder(outExt)}:${out}`], { cwd: dir });
       return [{ path: out, name: `${base}.${outExt}` }];
+    },
+  },
+
+  'image-enhance': {
+    accepts: IMG_IN,
+    mode: 'each',
+    options: (o) => ({
+      scale: oneOf(Number(o.scale), [1, 2, 3, 4], 2),
+      denoise: oneOf(o.denoise, upscale.STRENGTHS, 'leger'),
+      format: oneOf(o.format, ['auto', 'png', 'jpg', 'webp'], 'auto'),
+    }),
+    async run({ file, ext, base, dir, opts }) {
+      // GIF : première image seulement, rendue en PNG (une palette de 256 couleurs gâcherait le résultat).
+      const outExt = opts.format !== 'auto' ? opts.format : ext === 'gif' ? 'png' : imgOutExt(ext);
+      const out = path.join(dir, `out.${outExt}`);
+      const outArgs =
+        outExt === 'jpg'
+          ? ['-background', 'white', '-alpha', 'remove', '-sampling-factor', '4:4:4', '-quality', '92']
+          : outExt === 'webp'
+            ? ['-quality', '92']
+            : ['-define', 'png:compression-level=6'];
+      let r;
+      try {
+        r = await upscale.enhanceImage({ source: magickIn(file, ext), dir, scale: opts.scale, strength: opts.denoise, outFile: `${coder(outExt)}:${out}`, outArgs });
+      } catch (e) {
+        if (e instanceof upscale.SizeError) throw new ToolError(e.message);
+        throw e;
+      }
+      const suffix = opts.scale === 1 ? 'ameliore' : `x${opts.scale}`;
+      return [{ path: out, name: `${base}-${suffix}.${outExt}`, before: `${r.width}×${r.height}`, after: `${r.outWidth}×${r.outHeight}` }];
     },
   },
 

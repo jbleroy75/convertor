@@ -67,6 +67,13 @@ module.exports = {
     maxSubscriptions: 5,
   },
 
+  upscale: {
+    // Amélioration d'image par IA (Real-ESRGAN via ONNX Runtime, sur le serveur).
+    threads: num('UPSCALE_THREADS', Math.max(1, Math.min(4, os.cpus().length - 1))),
+    maxInputPixels: num('UPSCALE_MAX_INPUT_MPX', 4) * 1e6,
+    maxOutputPixels: num('UPSCALE_MAX_OUTPUT_MPX', 64) * 1e6,
+  },
+
   ai: {
     // Texte extrait (PDF, OCR, documents) affiché sur la page lue par l'IA.
     maxExtractBytes: num('AI_EXTRACT_MAX_MB', 200) * MiB,
