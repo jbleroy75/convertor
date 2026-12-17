@@ -533,3 +533,137 @@ html, body { overflow-x: hidden; overflow-x: clip; }
 .pack:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -10px rgba(11, 18, 32, .6); }
 .pack:disabled { opacity: .6; cursor: progress; transform: none; }
 @media (max-width: 640px) { .levels.engines { grid-template-columns: 1fr; } }
+
+/* =====================================================================
+   Mouvement et survol : discrets, rapides, désactivés si l'utilisateur
+   demande moins d'animations. Le contenu reste visible sans JavaScript.
+   ===================================================================== */
+:root { --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1); }
+
+/* En-tête : se détache du contenu au défilement. */
+.site { transition: border-color .25s, box-shadow .25s, background .25s; }
+.site.scrolled { border-bottom-color: var(--border); box-shadow: 0 6px 24px -18px rgba(16, 24, 40, .35); background: rgba(255, 255, 255, .88); }
+
+/* Logo : les deux flèches font un demi-tour au survol. */
+.logo svg { transition: transform .6s var(--ease-out); }
+.logo:hover svg { transform: rotate(180deg); }
+
+/* Menu : soulignement qui part du centre. */
+.mainnav a { position: relative; padding: 4px 0; transition: color .2s; }
+.mainnav a::after { content: ""; position: absolute; left: 50%; right: 50%; bottom: -2px; height: 2px; border-radius: 2px; background: var(--blue); transition: left .25s var(--ease-out), right .25s var(--ease-out); }
+.mainnav a:hover::after, .mainnav a[aria-current="page"]::after { left: 0; right: 0; }
+
+/* Boutons : légère élévation, reflet qui balaie les boutons principaux, flèche qui avance. */
+.btn { transition: background .2s, border-color .2s, color .2s, transform .2s var(--ease-out), box-shadow .2s; }
+.btn.primary:not(:disabled), .btn.dark { position: relative; overflow: hidden; isolation: isolate; }
+.btn.primary:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 10px 22px -10px rgba(10, 92, 245, .65); }
+.btn.dark:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -12px rgba(11, 24, 48, .7); }
+.btn.primary:not(:disabled)::after, .btn.dark::after {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: -60%; width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .28), transparent); transform: skewX(-18deg);
+  transition: left .6s var(--ease-out);
+}
+.btn.primary:not(:disabled):hover::after, .btn.dark:hover::after { left: 125%; }
+.btn:active, .btn.primary:not(:disabled):active, .btn.dark:active { transform: translateY(0) scale(.98); box-shadow: none; }
+.btn.ghost:hover { background: var(--blue-soft); }
+.btn span[aria-hidden="true"] { display: inline-block; transition: transform .25s var(--ease-out); }
+.btn:hover span[aria-hidden="true"] { transform: translateX(3px); }
+
+/* Onglets : couleur et pastille qui changent en douceur, icône qui s'anime au survol. */
+.tabs button { transition: background .25s var(--ease-out), color .2s, box-shadow .25s; }
+.tabs button svg { transition: transform .3s var(--ease-spring); }
+.tabs button:hover svg { transform: translateY(-2px) scale(1.08); }
+.tabs button:not([aria-selected="true"]):hover { background: rgba(255, 255, 255, .7); }
+
+/* Zone de dépôt : le nuage monte au survol, la zone s'illumine quand on y glisse un fichier. */
+.drop { transition: border-color .2s, background .2s, box-shadow .25s, transform .25s var(--ease-out); }
+.drop .cloud { transition: transform .35s var(--ease-spring); }
+.drop:hover .cloud { transform: translateY(-4px); }
+.drop.over { transform: scale(1.01); box-shadow: 0 0 0 6px rgba(10, 92, 245, .08), 0 18px 40px -24px rgba(10, 92, 245, .55); }
+.drop.over .cloud { animation: lift 1s var(--ease-out) infinite alternate; }
+@keyframes lift { to { transform: translateY(-8px); } }
+.pills i { transition: background .2s, color .2s, transform .2s var(--ease-out); }
+.drop:hover .pills i { background: #dfe8fb; color: var(--blue-2); }
+.drop:hover .pills i:nth-child(odd) { transform: translateY(-1px); }
+
+/* Halo qui suit la souris sur les cartes (position fournie par motion.js). */
+.tool-card, .feature, .sec-grid > div, .levels button { position: relative; isolation: isolate; }
+.tool-card::before, .feature::before, .sec-grid > div::before, .levels button::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(10, 92, 245, .09), transparent 65%);
+  transition: opacity .3s;
+}
+.tool-card:hover::before, .feature:hover::before, .sec-grid > div:hover::before, .levels button:hover::before { opacity: 1; }
+
+/* Cartes d'outils : élévation, icône qui grossit, rebond à la sélection. */
+.tool-card { transition: border-color .2s, background .2s, opacity .2s, transform .25s var(--ease-out), box-shadow .25s; }
+.tool-card .ficon-wrap { transition: transform .3s var(--ease-spring); }
+.tool-card:not(.dim):hover { transform: translateY(-2px); box-shadow: 0 12px 24px -16px rgba(16, 24, 40, .35); }
+.tool-card:hover .ficon-wrap { transform: scale(1.1) rotate(-4deg); }
+.tool-card.dim:hover { opacity: .75; }
+.tool-card[aria-checked="true"] .ficon-wrap { animation: pop .35s var(--ease-spring); }
+@keyframes pop { 40% { transform: scale(1.18); } }
+.levels button { transition: border-color .2s, background .2s, transform .25s var(--ease-out), box-shadow .25s; }
+.levels button:hover { transform: translateY(-1px); box-shadow: 0 10px 20px -16px rgba(16, 24, 40, .4); }
+
+/* Lignes de fichiers et résultats. */
+.file-rows li { transition: border-color .2s, box-shadow .2s; }
+.file-rows li:hover { border-color: #c9d8f6; box-shadow: var(--shadow-sm); }
+.rm { transition: color .15s, background .15s, transform .2s var(--ease-spring); }
+.rm:not(:disabled):hover { transform: scale(1.12); }
+.savings li { animation: rise .45s var(--ease-out) both; }
+.savings li:nth-child(2) { animation-delay: 60ms; } .savings li:nth-child(3) { animation-delay: 120ms; } .savings li:nth-child(n+4) { animation-delay: 180ms; }
+
+/* Barre de progression : reflet qui circule pendant l'envoi. */
+.bar span { position: relative; overflow: hidden; }
+.bar span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent); transform: translateX(-100%); animation: shimmer 1.4s ease-in-out infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+/* Champs : transition du contour au focus. */
+input[type=text], input[type=password], input[type=number], select, textarea { transition: border-color .2s, box-shadow .2s; }
+select:hover, input[type=text]:hover, input[type=password]:hover, textarea:hover { border-color: #c3d3f3; }
+
+/* Fonctionnalités : élévation, icône animée, petites illustrations qui réagissent. */
+.feature { transition: transform .35s var(--ease-out), box-shadow .35s, border-color .3s; }
+.feature:hover { transform: translateY(-4px); border-color: #d5e0f6; box-shadow: var(--shadow-lg); }
+.feat-icon { transition: transform .4s var(--ease-spring); }
+.feature:hover .feat-icon { transform: rotate(-6deg) scale(1.06); }
+.types span { transition: transform .25s var(--ease-out), border-color .2s, box-shadow .2s, background .2s; }
+.types span:hover { transform: translateY(-3px); border-color: #c9d8f6; background: #fff; box-shadow: 0 8px 16px -12px rgba(16, 24, 40, .45); }
+.stack > span, .stack .folder { transition: transform .5s var(--ease-out); }
+.feature:hover .stack > span:nth-child(1) { transform: translate(14px, 4px) rotate(-4deg); }
+.feature:hover .stack > span:nth-child(2) { transform: translate(8px, 8px); }
+.feature:hover .stack > span:nth-child(3) { transform: translate(6px, -2px) rotate(0); }
+.zarrow { display: inline-block; transition: transform .4s var(--ease-out); }
+.feature:hover .zarrow { transform: translateX(6px); }
+.zipfile { transition: transform .45s var(--ease-spring), box-shadow .3s; }
+.feature:hover .zipfile { transform: translateY(-4px) rotate(-3deg); box-shadow: 0 16px 30px -14px rgba(16, 24, 40, .45); }
+.toggle, .toggle::after { transition: background .3s, transform .3s var(--ease-spring); }
+.more { display: inline-flex; gap: 6px; align-items: center; }
+.more::after { content: "→"; transition: transform .25s var(--ease-out); }
+.more:hover::after { transform: translateX(4px); }
+
+/* Sécurité : liseré bleu qui apparaît au survol. */
+.sec-grid > div { transition: transform .3s var(--ease-out), border-color .25s, box-shadow .3s; overflow: hidden; }
+.sec-grid > div::after { content: ""; position: absolute; left: 0; top: 0; height: 3px; width: 0; background: linear-gradient(90deg, var(--blue), #6aa1ff); transition: width .4s var(--ease-out); }
+.sec-grid > div:hover { transform: translateY(-3px); border-color: #d5e0f6; box-shadow: var(--shadow); }
+.sec-grid > div:hover::after { width: 100%; }
+
+.formats summary { transition: color .2s; }
+.formats summary:hover { color: var(--blue); }
+
+/* Arrivée de la page : titre, accroche et outil glissent en place. */
+.hero .eyebrow, .hero h1, .hero .lead, .tool { animation: rise .7s var(--ease-out) both; }
+.hero h1 { animation-delay: 60ms; }
+.hero .lead { animation-delay: 140ms; }
+.tool { animation-delay: 220ms; }
+@keyframes rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
+
+/* Apparition au défilement (classes posées par motion.js). */
+.reveal:not(.in) { opacity: 0; }
+.reveal.in { animation: rise .6s var(--ease-out) var(--delay, 0ms) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+  .reveal:not(.in) { opacity: 1; }
+}
