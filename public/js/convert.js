@@ -47,6 +47,30 @@
       ],
     },
     { id: 'images-to-pdf', icon: 'jpg', title: 'Images → PDF', desc: 'Réunir des photos dans un seul PDF', verb: 'Créer le PDF', reorder: true },
+    {
+      id: 'image-enhance',
+      icon: 'jpg',
+      title: 'Améliorer une image',
+      desc: 'Plus nette et plus grande, grâce à l’IA',
+      verb: 'Améliorer',
+      working: 'Amélioration en cours… (environ 15 secondes par million de pixels)',
+      fields: [
+        { name: 'scale', label: 'Taille', type: 'select', options: [['2', 'Agrandir ×2'], ['4', 'Agrandir ×4'], ['3', 'Agrandir ×3'], ['1', 'Même taille, plus nette']] },
+        {
+          name: 'denoise',
+          label: 'Type d’image',
+          type: 'select',
+          options: [['leger', 'Photo correcte : garder le grain et les détails'], ['fort', 'Image floue, très compressée ou capture : lisser']],
+        },
+        {
+          name: 'format',
+          label: 'Format du résultat',
+          type: 'select',
+          options: [['auto', 'Même format'], ['png', 'PNG (sans perte)'], ['jpg', 'JPG'], ['webp', 'WebP']],
+          help: 'L’IA reconstitue les contours et retire le flou, le bruit et les blocs JPEG. Elle tourne sur notre serveur : vos images ne sont envoyées à aucun service extérieur. Jusqu’à 4 millions de pixels en entrée.',
+        },
+      ],
+    },
     { id: 'image-resize', icon: 'png', title: 'Redimensionner', desc: 'Changer la taille des images', verb: 'Redimensionner', fields: [{ name: 'resize', type: 'resize' }] },
     {
       id: 'image-rotate',
@@ -395,7 +419,7 @@
     } catch (e) {
       return showError(error, e.message);
     }
-    submit(`/api/tools/${tool.id}`, toSend, { options: JSON.stringify(options) }, runGo, 'Traitement en cours…');
+    submit(`/api/tools/${tool.id}`, toSend, { options: JSON.stringify(options) }, runGo, tool.working || 'Traitement en cours…');
   });
 
   function filenameFrom(disposition, fallback) {
@@ -436,7 +460,13 @@
         saveBlob(xhr.response, name);
         const stats = readStats(xhr.getResponseHeader('X-Convertor-Stats'));
         const info = readStats(xhr.getResponseHeader('X-Convertor-Info'));
-        const detail = stats ? savingText(stats) : info?.pdfs ? `filigrane ajouté à ${info.pdfs} PDF (${formatBytes(xhr.response.size)})` : null;
+        const detail = stats
+          ? savingText(stats)
+          : info?.pdfs
+            ? `filigrane ajouté à ${info.pdfs} PDF (${formatBytes(xhr.response.size)})`
+            : info?.sizes?.length
+              ? `${info.sizes.length === 1 ? `${info.sizes[0].before} → ${info.sizes[0].after} px` : `${info.sizes.length} images améliorées`} (${formatBytes(xhr.response.size)})`
+              : null;
         setProgress(progress, 1, detail ? `✅ Terminé : ${name} — ${detail}` : `✅ Terminé : ${name} (${formatBytes(xhr.response.size)})`);
         if (stats) showSavings(stats);
         if (info?.notices?.length) showError(error, `⚠️ ${info.notices.join('\n')}`);

@@ -13,6 +13,7 @@ const ZIP_NAMES = {
   'pdf-split': 'pages',
   'pdf-extract': 'pages-extraites',
   'image-resize': 'redimensionne',
+  'image-enhance': 'ameliore',
   'image-rotate': 'pivote',
   'media-trim': 'extraits',
   'pdf-watermark': 'filigrane',
@@ -79,6 +80,11 @@ router.post(
       if (id === 'pdf-watermark') {
         const notices = outputs.map((o) => o.notice && `${o.name} : ${o.notice}`).filter(Boolean);
         res.set('X-Convertor-Info', encodeURIComponent(JSON.stringify({ pdfs: outputs.reduce((s, o) => s + (o.pdfCount || 0), 0), notices })));
+      }
+
+      // Amélioration : dimensions avant / après, lues par l'interface.
+      if (id === 'image-enhance') {
+        res.set('X-Convertor-Info', encodeURIComponent(JSON.stringify({ sizes: outputs.map((o) => ({ name: o.name, before: o.before, after: o.after })) })));
       }
 
       const zipName = files.length === 1 && outputs.length > 1 ? `${files[0].base}-${ZIP_NAMES[id] || id}.zip` : `convertor-${ZIP_NAMES[id] || id}.zip`;
