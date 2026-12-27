@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-title" content="Convertor">
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/style.css?v=20261220">
+  <link rel="stylesheet" href="/css/style.css?v=20261227">
 </head>
 <body>
   <header class="site">
@@ -25,6 +25,7 @@
         <a href="#convertir">Convertir</a>
         <a href="#compresser">Compresser</a>
         <a href="#outils">Outils</a>
+        <a href="#signer">Signer</a>
         <a href="#transfert">Transférer</a>
         <a href="#securite">Sécurité</a>
       </nav>
@@ -63,6 +64,10 @@
         <button role="tab" data-tab="tools" id="tab-tools" aria-selected="false" aria-controls="panel-files">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-2-2 6.7-6.7a4 4 0 0 1-5-5zM3 21l6-6M6 9 3 6l3-3 3 3"/></svg>
           Outils
+        </button>
+        <button role="tab" data-tab="sign" id="tab-sign" aria-selected="false" aria-controls="panel-sign">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20c2.5 0 3.5-5 5.5-5s.5 4 2.5 4 2-2.5 3.5-2.5S16 18 21 18"/><path d="M14.5 4.5l3 3L10 15l-3.6.6L7 12z"/></svg>
+          Remplir et signer
         </button>
         <button role="tab" data-tab="transfer" id="tab-transfer" aria-selected="false" aria-controls="panel-transfer">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/></svg>
@@ -156,6 +161,75 @@
           <p class="status"></p>
         </div>
         <div class="alert" id="convert-error" role="alert" hidden></div>
+      </div>
+
+      <!-- Remplir et signer -->
+      <div id="panel-sign" role="tabpanel" class="panel" hidden>
+        <label class="drop" id="sign-drop">
+          <input type="file" id="sign-input" accept=".pdf,application/pdf" hidden>
+          <svg class="cloud" viewBox="0 0 48 40" aria-hidden="true"><path d="M12 4h17l9 9v23H12z"/><path d="M29 4v9h9"/><path d="M17 31c2 0 2.6-4 4.3-4s.4 3 2 3 1.6-2 2.8-2 1.4 1.6 4.9 1.6"/></svg>
+          <strong>Déposez le PDF à remplir ou à signer</strong>
+          <span class="muted">contrat, formulaire, bon de commande, procuration…</span>
+          <span class="btn primary choose">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            Choisir un PDF
+          </span>
+          <span class="pills" aria-hidden="true"><i>Signature manuscrite</i><i>Signature électronique</i><i>Formulaires</i></span>
+        </label>
+        <p class="muted small hint center" id="sign-intro">Signez à la main (dessin, nom tapé ou image), remplissez les champs, ajoutez texte, date et coches, puis scellez le tout par une signature électronique horodatée au format européen PAdES.</p>
+        <div class="progress" id="sign-load" hidden><div class="bar"><span></span></div><p class="status"></p></div>
+        <div class="alert" id="sign-load-error" role="alert" hidden></div>
+
+        <div class="sign-editor" id="sign-editor" hidden>
+          <div class="sign-head">
+            <span class="sign-file" id="sign-file"></span>
+            <button class="link-btn" id="sign-change" type="button">Changer de PDF</button>
+          </div>
+          <div class="sign-toolbar" role="toolbar" aria-label="Ajouter au document">
+            <button type="button" class="tbtn" data-tool="signature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19c2.5 0 3.5-5 5.5-5s.5 4 2.5 4 2-2.5 3.5-2.5S16 17 21 17"/><path d="M14.5 3.5l3 3L10 14l-3.6.6L7 11z"/></svg>Signature</button>
+            <button type="button" class="tbtn" data-tool="initials"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18c1.5-4 3-10 5-10s-1 8 1 8 3-6 5-6-1 6 1 6 2-1 4-2"/></svg>Paraphe</button>
+            <button type="button" class="tbtn" data-tool="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>Texte</button>
+            <button type="button" class="tbtn" data-tool="date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Date</button>
+            <button type="button" class="tbtn" data-tool="check" aria-label="Coche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6"/></svg></button>
+            <button type="button" class="tbtn" data-tool="cross" aria-label="Croix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <button type="button" class="tbtn" data-tool="dot" aria-label="Point"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/></svg></button>
+            <span class="tsep" aria-hidden="true"></span>
+            <span class="tcolors" role="radiogroup" aria-label="Couleur">
+              <button type="button" role="radio" data-color="black" aria-checked="false" aria-label="Noir"><i></i></button>
+              <button type="button" role="radio" data-color="blue" aria-checked="true" aria-label="Bleu"><i></i></button>
+              <button type="button" role="radio" data-color="red" aria-checked="false" aria-label="Rouge"><i></i></button>
+            </span>
+            <span class="tsize" id="sign-size" hidden>
+              <button type="button" class="tbtn" data-size="-1" aria-label="Texte plus petit">A−</button>
+              <button type="button" class="tbtn" data-size="1" aria-label="Texte plus grand">A+</button>
+            </span>
+            <button type="button" class="tbtn danger" id="sign-delete" hidden aria-label="Supprimer l’élément"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+          </div>
+          <p class="sign-hint" id="sign-hint" aria-live="polite"></p>
+          <div class="sign-pages" id="sign-pages"></div>
+
+          <div class="sign-final">
+            <h2 class="step">Signature électronique</h2>
+            <label class="check"><input type="checkbox" id="esign-on" checked> Sceller le PDF par une signature électronique horodatée (PAdES)</label>
+            <div id="esign-fields">
+              <div class="grid">
+                <label>Nom et prénom du signataire <input type="text" id="esign-signer" maxlength="120" autocomplete="name" placeholder="ex. Camille Martin"></label>
+                <label>E-mail <span class="muted">(facultatif)</span> <input type="text" id="esign-email" maxlength="254" autocomplete="email" inputmode="email" placeholder="camille@exemple.fr"></label>
+                <label>Motif <span class="muted">(facultatif)</span> <input type="text" id="esign-reason" maxlength="200" list="esign-reasons" placeholder="ex. Lu et approuvé"></label>
+                <label>Lieu <span class="muted">(facultatif)</span> <input type="text" id="esign-location" maxlength="120" placeholder="ex. Lyon"></label>
+              </div>
+              <datalist id="esign-reasons"><option value="Lu et approuvé"><option value="Bon pour accord"><option value="Je suis l’auteur de ce document"><option value="J’approuve ce document"></datalist>
+              <label class="check sign-proof"><input type="checkbox" id="esign-proof" checked> Ajouter une page « Certificat de signature » (dossier de preuve)</label>
+              <p class="muted small">Signature électronique simple au sens du règlement européen eIDAS, au format PAdES : toute modification ultérieure du PDF est détectée et la date est certifiée par une autorité d’horodatage tierce. L’identité indiquée est déclarative.</p>
+            </div>
+            <p class="muted small sign-warn" id="sign-prior" hidden></p>
+            <div class="actions">
+              <button class="btn primary go" id="sign-go" type="button">Télécharger le PDF signé</button>
+            </div>
+            <div class="progress" id="sign-progress" hidden><div class="bar"><span></span></div><p class="status"></p></div>
+            <div class="alert" id="sign-error" role="alert" hidden></div>
+          </div>
+        </div>
       </div>
 
       <!-- Transfert sécurisé -->
@@ -417,16 +491,55 @@
 
   <footer class="muted small">convertor · convertor.jbleroy.fr</footer>
 
+  <dialog class="sig-dialog" id="sig-dialog" aria-labelledby="sig-dialog-title">
+    <form method="dialog" class="sig-dialog-inner">
+      <h2 id="sig-dialog-title">Votre signature</h2>
+      <div class="segmented sig-modes" role="tablist" aria-label="Façon de signer">
+        <button role="tab" type="button" data-mode="draw" aria-selected="true">Dessiner</button>
+        <button role="tab" type="button" data-mode="type" aria-selected="false">Taper</button>
+        <button role="tab" type="button" data-mode="image" aria-selected="false">Image</button>
+      </div>
+      <div class="sig-mode" data-pane="draw">
+        <div class="sig-pad"><canvas id="sig-canvas" aria-label="Zone de signature : dessinez avec la souris, le doigt ou un stylet"></canvas><span class="sig-line" aria-hidden="true"></span></div>
+        <p class="muted small center">Signez avec la souris, le doigt ou un stylet. <button class="link-btn" type="button" id="sig-clear">Effacer</button></p>
+      </div>
+      <div class="sig-mode" data-pane="type" hidden>
+        <input type="text" id="sig-typed" maxlength="60" autocomplete="name" placeholder="Tapez votre nom">
+        <div class="sig-fonts" id="sig-fonts" role="radiogroup" aria-label="Style d’écriture"></div>
+      </div>
+      <div class="sig-mode" data-pane="image" hidden>
+        <label class="drop sig-image-drop">
+          <input type="file" id="sig-file" accept="image/png,image/jpeg,image/webp" hidden>
+          <strong>Photo ou scan de votre signature</strong>
+          <span class="muted small">Signez sur papier blanc et prenez-la en photo : le fond est rendu transparent.</span>
+        </label>
+        <div class="sig-image-preview" id="sig-image-preview" hidden></div>
+      </div>
+      <div class="sig-options">
+        <span class="tcolors" role="radiogroup" aria-label="Couleur de l’encre">
+          <button type="button" role="radio" data-ink="black" aria-checked="false" aria-label="Encre noire"><i></i></button>
+          <button type="button" role="radio" data-ink="blue" aria-checked="true" aria-label="Encre bleue"><i></i></button>
+        </span>
+        <label class="check"><input type="checkbox" id="sig-remember"> Mémoriser sur cet appareil</label>
+      </div>
+      <div class="sig-actions">
+        <button class="btn" value="cancel" type="submit">Annuler</button>
+        <button class="btn primary" id="sig-ok" type="button">Utiliser cette signature</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="/vendor/fflate.js?v=20261218"></script>
   <script src="/js/crypto.js?v=20261218"></script>
   <script src="/js/icons.js?v=20261218"></script>
   <script src="/js/motion.js?v=20261219" defer></script>
-  <script src="/js/common.js?v=20261218"></script>
+  <script src="/js/common.js?v=20261227"></script>
   <script src="/js/ocr.js?v=20261218"></script>
-  <script src="/js/convert.js?v=20261218"></script>
+  <script src="/js/convert.js?v=20261227"></script>
   <script src="/js/notify.js?v=20261218"></script>
   <script src="/js/upload.js?v=20261218"></script>
   <script src="/js/send.js?v=20261218"></script>
   <script src="/js/request.js?v=20261218"></script>
+  <script src="/js/sign.js?v=20261227"></script>
 </body>
 </html>

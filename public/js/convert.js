@@ -151,7 +151,7 @@
     .catch(() => showError(error, 'Impossible de charger la liste des formats.'));
 
   document.addEventListener('modechange', (e) => {
-    if (e.detail === 'transfer') return;
+    if (e.detail === 'transfer' || e.detail === 'sign') return;
     mode = e.detail;
     if (location.hash === '#zip') toolId = 'zip';
     resetFeedback();

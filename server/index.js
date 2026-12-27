@@ -15,6 +15,7 @@ const requestsRouter = require('./routes/requests');
 const { RequestStore } = require('./requests/store');
 const { Push } = require('./push');
 const ocrRouter = require('./routes/ocr');
+const signRouter = require('./routes/sign');
 const { credits } = require('./ocr/credits');
 
 async function createApp({ store, requests, push } = {}) {
@@ -46,6 +47,7 @@ async function createApp({ store, requests, push } = {}) {
   app.get('/api/push/key', (req, res) => (push.publicKey ? res.json({ publicKey: push.publicKey }) : res.status(404).json({ error: 'Notifications désactivées' })));
   app.use('/api/tools', toolsRouter);
   app.use('/api/ocr', ocrRouter);
+  app.use('/api/sign', signRouter);
   app.use('/api', (req, res) => res.status(404).json({ error: 'Introuvable' }));
 
   app.get('/vendor/fflate.js', (req, res) =>

@@ -123,18 +123,22 @@
     return node;
   }
 
-  // Onglets : convert / compress / tools / transfer. Les liens du menu y mènent
+  // Onglets : convert / compress / tools / sign / transfer. Les liens du menu y mènent
   // (#zip, ancien lien, ouvre l'onglet Outils sur « Créer un ZIP »).
-  const HASH_TO_MODE = { '#convertir': 'convert', '#compresser': 'compress', '#outils': 'tools', '#zip': 'tools', '#transfert': 'transfer', '#recevoir': 'transfer' };
-  const MODE_TO_HASH = { convert: '#convertir', compress: '#compresser', tools: '#outils', transfer: '#transfert' };
+  const HASH_TO_MODE = { '#convertir': 'convert', '#compresser': 'compress', '#outils': 'tools', '#zip': 'tools', '#signer': 'sign', '#transfert': 'transfer', '#recevoir': 'transfer' };
+  const MODE_TO_HASH = { convert: '#convertir', compress: '#compresser', tools: '#outils', sign: '#signer', transfer: '#transfert' };
+  const PANEL_OF = { transfer: 'panel-transfer', sign: 'panel-sign' };
 
   function initTabs() {
     const tabs = [...document.querySelectorAll('[role=tab][data-tab]')];
     if (!tabs.length) return;
     const select = (mode, scroll) => {
       tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === mode)));
-      document.getElementById('panel-files').hidden = mode === 'transfer';
-      document.getElementById('panel-transfer').hidden = mode !== 'transfer';
+      const panel = PANEL_OF[mode] || 'panel-files';
+      for (const id of ['panel-files', 'panel-transfer', 'panel-sign']) {
+        const p = document.getElementById(id);
+        if (p) p.hidden = id !== panel;
+      }
       document.querySelectorAll('.mainnav a').forEach((a) => {
         if (HASH_TO_MODE[a.getAttribute('href')] === mode) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');

@@ -32,6 +32,23 @@ Destiné à `https://convertor.jbleroy.fr`.
 - **Vidéo / audio** : couper un extrait (début / fin)
 - **ZIP** : regrouper n'importe quels fichiers
 
+### Remplir et signer
+- Onglet **Remplir et signer** : on dépose un PDF, ses pages s'affichent et l'on y pose, à la souris ou au doigt :
+  **signature manuscrite** (dessinée, nom tapé dans une écriture manuscrite, ou photo d'une signature sur papier dont le fond est rendu transparent),
+  **paraphe**, **texte** libre, **date** du jour, **coches / croix / points** ; déplacement, redimensionnement, couleur (noir, bleu, rouge)
+- **Formulaires PDF** : les champs (texte, cases, boutons radio, listes) se remplissent directement sur la page ; un champ de signature vide affiche « Signer ici »
+- **Signature électronique PAdES** (ETSI EN 319 142-1, niveau **B-T**) : CAdES détachée (`/SubFilter /ETSI.CAdES.detached`), SHA-256 / RSA,
+  attributs signés *content-type*, *message-digest*, *signing-certificate-v2* ; **horodatage RFC 3161** par une autorité tierce (DigiCert, puis SSL.com) ; sans réponse, niveau B-B
+- **Certificat à usage unique** au nom déclaré du signataire (et son e-mail, facultatif), émis par l'autorité « Convertor » (RSA 3072, créée au premier démarrage dans `DATA_DIR/sign/`) ;
+  la clé privée du signataire est créée pour la signature puis oubliée. La signature manuscrite devient l'apparence du champ de signature (cliquable dans Acrobat Reader)
+- **Page « Certificat de signature »** (facultative) : empreinte SHA-256 du document d'origine, signataire, motif, lieu, date, éléments apposés, valeur juridique, comment vérifier
+- **Mise à jour incrémentale** : les octets du PDF d'origine sont conservés tels quels. Un PDF **déjà signé** peut être signé par une autre personne sans invalider les signatures précédentes
+  (pas de page de preuve ajoutée dans ce cas, pour rester une modification « signature » permise) ; un PDF certifié « aucune modification » est refusé
+- Valeur juridique : **signature électronique simple** au sens d'eIDAS (art. 25) et de l'article 1367 du Code civil ; identité déclarative (une signature avancée ou qualifiée suppose un prestataire qui vérifie l'identité).
+  Contrôlée avec Poppler (`pdfsig`) et pyHanko : intègre, horodatage de confiance, aucune modification interdite entre deux signataires quand le second ajoute seulement sa signature. L'autorité Convertor n'étant pas dans les listes de confiance (AATL, EUTL),
+  Acrobat affiche « validité de l'identité inconnue »
+- Rien n'est conservé : PDF, images de signature et clé du signataire sont effacés à la fin de la requête ; la signature mémorisée (case à cocher) reste dans le navigateur
+
 ### Transfert sécurisé
 - **Chiffrement de bout en bout dans le navigateur** (AES-256-GCM, blocs de 8 Mio) : le serveur ne voit jamais le contenu, ni le nom des fichiers
 - **La clé est dans le fragment du lien** (`/t/<id>#<clé>`), jamais envoyé au serveur ; `Referrer-Policy: no-referrer`
@@ -120,6 +137,10 @@ Le `docker-compose.yml` (avec Caddy) reste disponible pour héberger le site sur
 | `STRIPE_SECRET_KEY` | — | Clé secrète Stripe (paiement des paquets ; Apple Pay s'active dans Stripe → Moyens de paiement) |
 | `OCR_PACKS` | `100:199,500:599` | Paquets « pages:prix en centimes » |
 | `OCR_MAX_PAGES` | `100` | Pages max par PDF à lire |
+| `SIGN_MAX_FILE_MB` | `100` | Taille max d'un PDF à remplir / signer |
+| `SIGN_MAX_PAGES` | `200` | Pages max d'un PDF à remplir / signer |
+| `SIGN_TSA_URLS` | `http://timestamp.digicert.com,http://ts.ssl.com` | Autorités d'horodatage RFC 3161, dans l'ordre (`off` : aucune, niveau B-B) |
+| `SIGN_TSA_TIMEOUT_S` | `8` | Délai de réponse d'une autorité d'horodatage |
 | `APP_MEM_LIMIT` | `4g` | Mémoire max du conteneur |
 
 ## Développement
@@ -144,6 +165,10 @@ server/
   routes/tools.js       GET /api/tools, POST /api/tools/:id
   ocr/                  OCR standard (Tesseract) et IA (Qwen-VL-OCR), crédits et paiement Stripe
   routes/ocr.js         offre, paiement, retour de paiement, solde des crédits OCR IA
+  sign/der.js           encodage / lecture DER (ASN.1) minimal
+  sign/pki.js           autorité de signature, certificats X.509, CMS PAdES, horodatage RFC 3161
+  sign/pdf.js           lecture des champs, remplissage, page de preuve, mise à jour incrémentale signée
+  routes/sign.js        POST /api/sign/preview (pages + champs), POST /api/sign/apply (PDF rempli / signé)
 models/                 poids Real-ESRGAN exportés en ONNX (débruitage léger / fort) + licence
   routes/transfers.js   API de transfert (le serveur ne manipule que des blocs chiffrés)
   transfers/store.js    stockage disque + nettoyage
@@ -151,4 +176,5 @@ public/
   js/crypto.js          chiffrement E2E (WebCrypto), partagé page / service worker / tests
   js/send.js            découpage, chiffrement, envoi parallèle
   js/receive.js, sw.js  déchiffrement en flux côté destinataire
+  js/sign.js            éditeur « Remplir et signer » (placement, champs, signature dessinée / tapée / importée)
 ```
