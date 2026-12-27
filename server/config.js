@@ -91,6 +91,20 @@ module.exports = {
     packs: process.env.OCR_PACKS || '100:199,500:599',
   },
 
+  sign: {
+    // « Remplir et signer » : PDF jusqu'à…
+    maxFileBytes: num('SIGN_MAX_FILE_MB', 100) * MiB,
+    maxPages: num('SIGN_MAX_PAGES', 200),
+    // Aperçu des pages envoyé à l'éditeur : plus grand côté en pixels.
+    previewPx: num('SIGN_PREVIEW_PX', 1200),
+    // Autorités d'horodatage RFC 3161 (niveau PAdES B-T), essayées dans l'ordre ; « off » pour aucune.
+    tsaUrls: (process.env.SIGN_TSA_URLS ?? 'http://timestamp.digicert.com,http://ts.ssl.com')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^https?:\/\//.test(s)),
+    tsaTimeoutMs: num('SIGN_TSA_TIMEOUT_S', 8) * 1000,
+  },
+
   ai: {
     // Texte extrait (PDF, OCR, documents) affiché sur la page lue par l'IA.
     maxExtractBytes: num('AI_EXTRACT_MAX_MB', 200) * MiB,
